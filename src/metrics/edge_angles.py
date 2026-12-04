@@ -7,6 +7,7 @@ from metrics.batching import cached, node_graph, per_graph
 
 
 def edge_angles(layout: Layout, graph: GraphInput) -> torch.Tensor:
+
     """Angular resolution, as a loss: mean over the nodes of degree >= 2 of 1 - theta_min(v) / theta_ideal(v).
 
     theta_min(v): smallest angle between two consecutive edges around v.
@@ -14,28 +15,34 @@ def edge_angles(layout: Layout, graph: GraphInput) -> torch.Tensor:
     In [0, 1]: 0 when every node has evenly spread edges. 1 - this value is the minimum angle metric
     of Purchase (2002), as used in the graph drawing literature.
     graph can be a PyG batch: mean over the nodes of each graph, then mean over the graphs.
-
-    Correction : l'ancienne version prenait le plus petit angle de TOUT le graphe, comparé à 2 pi / degré max.
-    Un seul couple d'arêtes recevait un gradient, et un nœud de degré 2 était jugé avec l'angle idéal du
-    nœud de plus haut degré. Ici, chaque nœud a son propre angle idéal et contribue à la moyenne.
-    Calcul : on trie les arêtes de chaque nœud par direction, les angles entre arêtes voisines sont les
-    écarts entre directions consécutives (O(E log E), au lieu de la matrice E x E de toutes les paires).
     """
+
     pos = layout.positions
     n = pos.shape[0]
     two_pi = 2 * math.pi
     node_graph_index, num_graphs = node_graph(graph, pos.device)
 
     def static():  # depends on the graph only: cached while refining one graph
-        src, dst = graph.edge_index_bidirectional.to(pos.device)  # each edge seen from both ends
+        edge_index = graph.edge_index.to(pos.device)
+        # each edge seen from both ends, in a known order: first E as (source -> target), then E as (target -> source)
+        src = torch.cat((edge_index[0], edge_index[1]))
         degree = torch.bincount(src, minlength=n)
         has_angle = degree >= 2
         count = per_graph(has_angle.to(pos.dtype), node_graph_index, num_graphs, "sum")
-        return src, dst, degree, has_angle, count
-    src, dst, degree, has_angle, count = cached(graph, ("angles", str(pos.device)), static)
+        return src, degree, has_angle, count
+    src, degree, has_angle, count = cached(graph, ("angles", str(pos.device)), static)
+
+    # point each edge heads to when it leaves its node: first waypoint from the source, last waypoint from
+    # the target; without waypoints, the other endpoint (straight edge)
+    edge_index = graph.edge_index.to(pos.device)
+    waypoints = layout.waypoints
+    if waypoints is None or waypoints.shape[1] == 0:
+        toward = pos[torch.cat((edge_index[1], edge_index[0]))]
+    else:
+        toward = torch.cat((waypoints[:, 0], waypoints[:, -1]))  # (2E, 2), same order as src
 
     # direction of each edge leaving its node; a zero-length edge has no direction: no gradient through it
-    vec = pos[dst] - pos[src]
+    vec = toward - pos[src]
     valid = vec.detach().norm(dim=1) > 1e-6
     vec = torch.where(valid[:, None], vec, vec.new_tensor([1.0, 0.0]))
     angle = torch.atan2(vec[:, 1], vec[:, 0])  # in [-pi, pi]
