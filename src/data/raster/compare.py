@@ -1,9 +1,9 @@
+"""Compare straight edges, raw polyline (waypoints, no rounding) and rounded edges."""
 
-"""Compare PIL and raster rendering."""
-
+from dataclasses import replace
 from pathlib import Path
 
-import networkx as nx # for the example
+import networkx as nx  # for the example
 import numpy as np
 import torch
 from PIL import Image
@@ -15,6 +15,8 @@ from data.output import Layout, save_png
 W = H = 400
 NODE_R = 7.0
 EDGE_W = 1.2
+NUM_WAYPOINTS = 1  # Number of intermediate points per edge
+CORNER_D = 12   # corner cut distance in pixels
 colors = dict(node_color="#2733d6", edge_color="#888888")
 OUT = Path(__file__).parent / "images"
 OUT.mkdir(exist_ok=True)
@@ -44,20 +46,35 @@ def main():
         edge_width=EDGE_W,
     )
 
-    # Render both modes using the existing function
-    pil_path = OUT / "pil.png"
-    raster_path = OUT / "raster.png"
+    # Fake waypoints
+    src = xy[graph.edge_index[0].numpy()]
+    dst = xy[graph.edge_index[1].numpy()]
+    direction = dst - src
+    normal = np.stack([-direction[:, 1], direction[:, 0]], axis=1) * 0.25   # perpendicular vector
+    side = np.random.default_rng(0).choice([-1.0, 1.0], size=len(src))      # random side per edge
+    waypoints = np.stack(
+        [src + direction * (i + 1) / (NUM_WAYPOINTS + 1) + normal * side[:, None] * (-1) ** i for i in range(NUM_WAYPOINTS)],
+        axis=1,
+    )
+    waypoints = np.clip(waypoints, 0, W - 1)
 
-    save_png(layout, graph, pil_path, mode="pil", **colors)
-    save_png(layout, graph, raster_path, mode="raster", **colors)
 
-    # Compare side by side
-    pil = Image.open(pil_path).convert("RGB")
-    raster = Image.open(raster_path).convert("RGB")
+    layout_raw = replace(layout, waypoints=torch.tensor(waypoints, dtype=torch.float32), corner_radius=0.0)
+    layout_rounded = replace(layout_raw, corner_radius=CORNER_D)
 
-    comparison = Image.new("RGB", (2 * W, H), "white")
-    comparison.paste(raster, (0, 0))
-    comparison.paste(pil, (W, 0))
+    # Render using the existing function
+    straight_path = OUT / "straight.png"
+    raw_path = OUT / "raw.png"
+    rounded_path = OUT / "rounded.png"
+
+    save_png(layout, graph, straight_path, **colors)
+    save_png(layout_raw, graph, raw_path, edge_mode="rounded", **colors)
+    save_png(layout_rounded, graph, rounded_path, edge_mode="rounded", **colors)
+
+    # Side by side: straight | raw polyline | rounded
+    comparison = Image.new("RGB", (3 * W, H), "white")
+    for i, p in enumerate((straight_path, raw_path, rounded_path)):
+        comparison.paste(Image.open(p).convert("RGB"), (i * W, 0))
     comparison.save(OUT / "compare.png")
 
     print(f"Images saved in {OUT}")

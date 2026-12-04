@@ -23,7 +23,8 @@ class Layout:
     positions: torch.Tensor # (N, 2) float in [margin, W - margin] x [margin, H - margin] : position of each node in the image, in pixels
     width: int
     height: int
-
+    waypoints: torch.Tensor | None = None  # (E, K, 2) in pixels, same convention as positions, edges in edge_index order
+    corner_radius: float = 0.0             # corner cut distance d in pixels (used by the "rounded" mode)
 
 def _edge_pairs(edge_index):
     """Returns a list of (i, j) pairs for each edge in edge_index."""
@@ -52,36 +53,46 @@ def _save_png_pil(layout, graph, path, node_color="black", edge_color="black") -
     img.save(path)
 
 
-def _save_png_raster(layout, graph, path, node_color="black", edge_color="black") -> None:
+def _save_png_raster(layout, graph, path, node_color="black", edge_color="black", edge_mode="straight") -> None:
     """Drawing with our own rasterizer (see raster.py)."""
     positions = layout.positions.detach().cpu().double().tolist()
     # raster.py works with pixel i = [i, i+1] (center at i + 0.5): shift by half a pixel
     # so that an integer coordinate is the center of a pixel, like in the layout convention.
     positions = [(x + 0.5, y + 0.5) for x, y in positions]
-    canvas = np.ones((layout.height, layout.width, 3), dtype=np.float64)  # RGB blanc
+    canvas = np.ones((layout.height, layout.width, 3), dtype=np.float64)
 
     edge_width = float(graph.edge_width)
-    for i, j in _edge_pairs(graph.edge_index):
-        raster.draw_edge(canvas, positions[i], positions[j], edge_width, edge_color)
+    edges = _edge_pairs(graph.edge_index)
+    waypoints = None
+    if edge_mode == "rounded" and layout.waypoints is not None:
+        if layout.waypoints.shape[0] != len(edges):
+            raise ValueError(f"waypoints has {layout.waypoints.shape[0]} edges, graph has {len(edges)}")
+        waypoints = (layout.waypoints.detach().cpu().double() + 0.5).tolist()  # same half-pixel shift
+
+    for e, (i, j) in enumerate(edges):
+        if waypoints is None:
+            raster.draw_edge(canvas, positions[i], positions[j], edge_width, edge_color)
+        else:
+            points = [positions[i], *map(tuple, waypoints[e]), positions[j]]
+            raster.draw_path(canvas, points, edge_width, layout.corner_radius, edge_color)
 
     for i, c in enumerate(positions):
         raster.draw_node(canvas, c, float(graph.node_size[i]), node_color)
 
     Image.fromarray(raster.to_uint8(canvas)).save(path)
-    
 
-def save_png(layout, graph, path, mode="raster", node_color="black", edge_color="black") -> None:
-    """Save a drawing of the graph in a PNG file, using the layout positions.
-
-    mode: "raster" (own rasterizer, default) or "pil" (existing PIL method).
-    """
+def save_png(layout, graph, path, mode="raster", node_color="black", edge_color="black", edge_mode="straight") -> None:
+    """Save a drawing of the graph in a PNG file, using the layout positions."""
+    if edge_mode not in ("straight", "rounded"):
+        raise ValueError(f"unknown edge_mode {edge_mode!r}, expected 'straight' or 'rounded'")
     if mode == "pil":
+        if edge_mode != "straight":
+            raise ValueError("edge_mode='rounded' needs mode='raster'")
         _save_png_pil(layout, graph, path, node_color, edge_color)
     elif mode == "raster":
-        _save_png_raster(layout, graph, path, node_color, edge_color)
+        _save_png_raster(layout, graph, path, node_color, edge_color, edge_mode)
     else:
         raise ValueError(f"unknown mode {mode!r}, expected 'raster' or 'pil'")
-
 
 def save_positions(layout: Layout, graph: GraphInput, path: Path) -> None:
     """Save the layout positions in a JSON file, using the format specified in the project description."""
@@ -95,4 +106,12 @@ def save_positions(layout: Layout, graph: GraphInput, path: Path) -> None:
         "positions": {node_id: pos for node_id, pos in zip(graph.node_ids, positions)},
     }
     with open(path, "w", encoding="utf-8") as f:
+        if layout.waypoints is not None:
+            edges = _edge_pairs(graph.edge_index)
+            waypoints = layout.waypoints.detach().cpu().tolist()
+            data["corner_radius"] = float(layout.corner_radius)
+            data["edge_waypoints"] = [
+                {"source": graph.node_ids[i], "target": graph.node_ids[j], "waypoints": waypoints[e]}
+                for e, (i, j) in enumerate(edges)
+            ]
         json.dump(data, f, indent=2)
