@@ -18,7 +18,7 @@ sur les graphes de la somme par graphe (voir metrics/batching.py).
 import torch
 
 from data.raster.sdf import node_coverage_torch, edge_coverage_torch, coverage_margin
-from metrics.batching import cached, node_graph, edge_width
+from metrics.batching import cached, node_graph, edge_width, path_points
 
 
 def _col(t):
@@ -127,22 +127,51 @@ def _clip_to_strip(p0, p1, a, b, half_width):
 
 
 def edge_overlaps(layout, graph, softness=0.5):
+    """Surface (en pixels) où deux arêtes épaisses se recouvrent, segment par segment.
+
+    Avec layout.waypoints (E, K, 2), chaque arête est la polyligne source -> waypoints -> cible, soit K + 1
+    segments (rectangles à bouts plats), et on somme le recouvrement de chaque paire de segments autorisée.
+    Paires exclues : deux segments consécutifs (ou identiques) d'une même arête, qui se touchent toujours au
+    waypoint, et deux segments d'arêtes différentes qui touchent tous les deux un même nœud. Avec K = 0, on
+    retrouve exactement la version arêtes droites (paires d'arêtes sans sommet commun).
+    Approximations : l'arrondi des coins (corner_radius) est ignoré, et autour d'un waypoint le recouvrement
+    avec une autre arête peut être compté pour les deux segments qui s'y rejoignent.
+    """
     pos = layout.positions  # (N, 2)
     H, W = layout.height, layout.width
     margin = coverage_margin(softness)
     node_graph_index, num_graphs = node_graph(graph, pos.device)
+    waypoints = layout.waypoints
+    K = 0 if waypoints is None else waypoints.shape[1]
 
-    def static():  # paires d'arêtes du même graphe sans sommet commun : fixe, mise en cache à l'affinage
+    def static():  # paires de segments autorisées : fixe (graphe et K seuls), mise en cache à l'affinage
         u, v = graph.edge_index.to(pos.device)
         edge_graph = node_graph_index[u]
         w = edge_width(graph, edge_graph, pos)  # (E,) : un float par graphe, répété sur ses arêtes
-        share = ((u[:, None] == u[None, :]) | (u[:, None] == v[None, :])
-                 | (v[:, None] == u[None, :]) | (v[:, None] == v[None, :]))
-        allowed = torch.triu(~share & (edge_graph[:, None] == edge_graph[None, :]), diagonal=1)
-        return u, v, w, allowed
-    u, v, w, allowed = cached(graph, ("edge_pairs", str(pos.device)), static)
 
-    pu, pv = pos[u], pos[v]  # avec gradient (extrémités de chaque arête)
+        # segment n° e * (K + 1) + s = segment s de l'arête e (même ordre que path_points + reshape)
+        n_seg = K + 1
+        seg_edge = torch.arange(u.numel(), device=pos.device).repeat_interleave(n_seg)  # (S,)
+        seg_rank = torch.arange(n_seg, device=pos.device).repeat(u.numel())  # (S,)
+
+        # nœud touché par chaque bout du segment : la source pour le premier, la cible pour le dernier, -1 sinon
+        none = torch.full_like(seg_edge, -1)
+        start_node = torch.where(seg_rank == 0, u[seg_edge], none)
+        end_node = torch.where(seg_rank == K, v[seg_edge], none)
+
+        def same_node(x, y):
+            return (x[:, None] == y[None, :]) & (x[:, None] >= 0)
+        share = (same_node(start_node, start_node) | same_node(start_node, end_node)
+                 | same_node(end_node, start_node) | same_node(end_node, end_node))
+        neighbours = (seg_edge[:, None] == seg_edge[None, :]) & ((seg_rank[:, None] - seg_rank[None, :]).abs() <= 1)
+        seg_graph = edge_graph[seg_edge]
+        allowed = torch.triu(~share & ~neighbours & (seg_graph[:, None] == seg_graph[None, :]), diagonal=1)
+        return u, v, w[seg_edge], allowed
+    u, v, w, allowed = cached(graph, ("edge_segment_pairs", str(pos.device), K), static)
+
+    # extrémités de chaque segment (S, 2), avec gradient (nœuds et waypoints)
+    path = path_points(pos, waypoints, u, v)  # (E, K + 2, 2)
+    pu, pv = path[:, :-1].reshape(-1, 2), path[:, 1:].reshape(-1, 2)
 
     with torch.no_grad():
         box_min = torch.minimum(pu, pv) - w[:, None] / 2
@@ -179,38 +208,59 @@ def edge_overlaps(layout, graph, softness=0.5):
 # Arête sur un nœud
 # --------------------------------------------------------------------------------------------
 def edge_node_overlaps(layout, graph, softness=0.5):
-    """Surface (en pixels) où une arête recouvre un nœud qui n'est pas une de ses extrémités : une arête
-    qui passe sur un nœud fait croire qu'elle y est reliée. Même principe que node_overlaps et
-    edge_overlaps (somme des produits des couvertures SDF, pixel par pixel)."""
+    """Surface (en pixels) où une arête recouvre un nœud qu'elle ne touche pas : une arête qui passe sur un
+    nœud fait croire qu'elle y est reliée. Même principe que node_overlaps et edge_overlaps (somme des
+    produits des couvertures SDF, pixel par pixel).
+
+    Avec layout.waypoints (E, K, 2), chaque arête est la polyligne source -> waypoints -> cible, et on teste
+    chaque paire (segment, nœud) d'un même graphe, sauf quand le segment touche ce nœud (premier segment et
+    source, dernier segment et cible). Une arête qui repasse sur sa propre source ou cible compte donc.
+    Avec K = 0, on retrouve exactement la version arêtes droites. L'arrondi des coins est ignoré.
+    """
     pos = layout.positions  # (N, 2)
     r = graph.node_size.to(device=pos.device, dtype=pos.dtype)  # (N,)
     H, W = layout.height, layout.width
     margin = coverage_margin(softness)
     node_graph_index, num_graphs = node_graph(graph, pos.device)
+    waypoints = layout.waypoints
+    K = 0 if waypoints is None else waypoints.shape[1]
 
-    def static():  # paires (arête e, nœud k) du même graphe, k n'étant pas une extrémité de e : fixe
+    def static():  # paires (segment e, nœud k) du même graphe, le segment ne touchant pas k : fixe
         u, v = graph.edge_index.to(pos.device)
         edge_graph = node_graph_index[u]
         w = edge_width(graph, edge_graph, pos)
+
+        # segment n° e * (K + 1) + s = segment s de l'arête e (même ordre que path_points + reshape)
+        n_seg = K + 1
+        seg_edge = torch.arange(u.numel(), device=pos.device).repeat_interleave(n_seg)  # (S,)
+        seg_rank = torch.arange(n_seg, device=pos.device).repeat(u.numel())  # (S,)
+        none = torch.full_like(seg_edge, -1)
+        start_node = torch.where(seg_rank == 0, u[seg_edge], none)  # nœud touché au début du segment, -1 sinon
+        end_node = torch.where(seg_rank == K, v[seg_edge], none)  # nœud touché à la fin du segment, -1 sinon
+
         k_all = torch.arange(pos.shape[0], device=pos.device)
-        candidates = (edge_graph[:, None] == node_graph_index[None, :]) \
-            & (u[:, None] != k_all[None, :]) & (v[:, None] != k_all[None, :])
-        e, k = candidates.nonzero(as_tuple=True)
-        return u, v, w, e, k
-    u, v, w, e, k = cached(graph, ("edge_node_pairs", str(pos.device)), static)
+        candidates = (edge_graph[seg_edge][:, None] == node_graph_index[None, :]) \
+            & (start_node[:, None] != k_all[None, :]) & (end_node[:, None] != k_all[None, :])
+        e, k = candidates.nonzero(as_tuple=True)  # e : indice du segment
+        return u, v, w[seg_edge], e, k
+    u, v, w, e, k = cached(graph, ("edge_segment_node_pairs", str(pos.device), K), static)
+
+    # extrémités de chaque segment (S, 2), avec gradient (nœuds et waypoints)
+    path = path_points(pos, waypoints, u, v)  # (E, K + 2, 2)
+    seg_a, seg_b = path[:, :-1].reshape(-1, 2), path[:, 1:].reshape(-1, 2)
 
     with torch.no_grad():
         # filtre exact : couvertures nulles au-delà de r + margin du centre et de w/2 + margin du segment
         reach = r[k] + w[e] / 2 + 2 * margin
-        keep = _point_segment_distance(pos[k], pos[u[e]], pos[v[e]]) < reach
+        keep = _point_segment_distance(pos[k], seg_a[e], seg_b[e]) < reach
         e, k = e[keep], k[keep]
         node_lo, node_hi = pos[k] - (r[k] + margin)[:, None], pos[k] + (r[k] + margin)[:, None]
-        edge_lo = torch.minimum(pos[u[e]], pos[v[e]]) - (w[e] / 2 + margin)[:, None]
-        edge_hi = torch.maximum(pos[u[e]], pos[v[e]]) + (w[e] / 2 + margin)[:, None]
+        edge_lo = torch.minimum(seg_a[e], seg_b[e]) - (w[e] / 2 + margin)[:, None]
+        edge_hi = torch.maximum(seg_a[e], seg_b[e]) + (w[e] / 2 + margin)[:, None]
         x0, y0, x1, y1, keep = _boxes(torch.maximum(node_lo, edge_lo), torch.minimum(node_hi, edge_hi), W, H)
     e, k, x0, y0, x1, y1 = (t[keep] for t in (e, k, x0, y0, x1, y1))
 
-    pa, pb, pk = pos[u[e]], pos[v[e]], pos[k]  # avec gradient
+    pa, pb, pk = seg_a[e], seg_b[e], pos[k]  # avec gradient
     we, rk = w[e], r[k]
 
     def cov_edge(X, Y, idx):

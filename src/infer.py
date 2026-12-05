@@ -45,5 +45,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     layout, graph = infer(args.model_path, args.graphml_path, args.rounds, args.steps)
-    save_png(layout, graph, args.out_png)
+    save_png(layout, graph, args.out_png, edge_mode="rounded")
     save_positions(layout, graph, args.out_png.with_suffix(".json"))

@@ -81,7 +81,7 @@ def _save_png_raster(layout, graph, path, node_color="black", edge_color="black"
 
     Image.fromarray(raster.to_uint8(canvas)).save(path)
 
-def save_png(layout, graph, path, mode="raster", node_color="black", edge_color="black", edge_mode="straight") -> None:
+def save_png(layout, graph, path, mode="raster", node_color="black", edge_color="black", edge_mode="rounded") -> None:
     """Save a drawing of the graph in a PNG file, using the layout positions."""
     if edge_mode not in ("straight", "rounded"):
         raise ValueError(f"unknown edge_mode {edge_mode!r}, expected 'straight' or 'rounded'")

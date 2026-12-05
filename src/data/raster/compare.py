@@ -67,7 +67,7 @@ def main():
     raw_path = OUT / "raw.png"
     rounded_path = OUT / "rounded.png"
 
-    save_png(layout, graph, straight_path, **colors)
+    save_png(layout, graph, straight_path, edge_mode="straight", **colors)
     save_png(layout_raw, graph, raw_path, edge_mode="rounded", **colors)
     save_png(layout_rounded, graph, rounded_path, edge_mode="rounded", **colors)
 
