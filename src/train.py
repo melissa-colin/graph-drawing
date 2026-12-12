@@ -222,11 +222,12 @@ PHASE_2_WEIGHTS = {
     "edge_anlges": 10.6,
     "edge_crossings": 0.0131,
     "edge_node_overlaps": 0.0646,
-    # Excess length of the curved edges (0 without waypoints). Not balanced like the others: on the phase-1
-    # drawings (straight edges) it is exactly 0, so 1 / its mean is undefined. To set by hand, from the
-    # drawings: edges bent everywhere -> raise it; never bent, even to avoid a crossing -> lower it.
-    # 0 for now: inactive (Loss skips the metrics of weight 0).
-    "edge_length": 0.0,
+    # Excess length of the curved edges (0 without waypoints): a brake, not an objective, so not balanced
+    # like the others but chosen with src/tools/edge_length_weight.py (refinement of a 1-waypoint model
+    # trained with weight 0, validation split). At 300: 22 % of the edges bent instead of 85 %, edges over
+    # nodes still -55 % vs straight edges, angles -10 % (-67 % at 0: small bends everywhere), crossings
+    # and stress unchanged.
+    "edge_length": 300.0,
 }
 # Loss of the refinement after the model (refine.py): the same, but with the pixel-scaled stress only.
 # Validation, on the phase-2 model: with both stresses the stress is a bit lower (0.0604 vs 0.0609), but

@@ -21,7 +21,7 @@ from torch_geometric.data import Batch
 from data.output import Layout
 from loss import Loss
 from metrics.batching import static_cache
-from waypoints import fractions_from_logits, locate_waypoints, logits_from_fractions, place_waypoints
+from waypoints import clamp_to_frame, fractions_from_logits, locate_waypoints, logits_from_fractions, place_waypoints
 
 ROUNDS = 12   # model rounds at inference (trained around 5: more rounds keep improving the drawing)
 STEPS = 25    # Adam steps on the positions
@@ -54,6 +54,7 @@ def refine(layout: Layout, graph, loss_fn: Loss, steps: int = STEPS, lr: float =
         waypoints = None
         if curved:
             waypoints = place_waypoints(pos, edge_index, fractions_from_logits(gap_logits, min_gap), offsets)
+            waypoints = clamp_to_frame(waypoints, layout.width, layout.height, margin)
         return replace(layout, positions=pos, waypoints=waypoints)
 
     # static_cache: the parts of the metrics that depend on the graph only are computed once, not per step

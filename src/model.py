@@ -25,7 +25,7 @@ from torch_geometric.utils import to_undirected
 
 from data.input import GraphInput
 from data.output import Layout
-from waypoints import fractions_from_logits, place_waypoints
+from waypoints import clamp_to_frame, fractions_from_logits, place_waypoints
 
 
 def get_mlp(in_dim: int, hidden: int, depth: int, out_dim: int, dropout: float = 0.0,
@@ -260,4 +260,5 @@ class LayoutModel(nn.Module):
             # graph.edge_index, not edge_index (to_undirected): the metrics read the waypoints in this order.
             # positions not detached: the edge metrics also move the nodes through the waypoints.
             waypoints = self.waypoint_head(x, positions, graph.edge_index)
+            waypoints = clamp_to_frame(waypoints, self.width, self.height, self.head.margin)
         return Layout(positions=positions, width=self.width, height=self.height, waypoints=waypoints)

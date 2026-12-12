@@ -23,6 +23,15 @@ def place_waypoints(positions, edge_index, fractions, offsets):
     return a[:, None] + fractions[..., None] * ab[:, None] + offsets[..., None] * normal[:, None]
 
 
+def clamp_to_frame(waypoints, width, height, margin):
+    """Waypoints (E, K, 2) brought back into the frame of the nodes, [margin, width - margin] x [margin,
+    height - margin]: the offsets can push a waypoint of an edge along the border out of the image.
+    A clamped coordinate has no gradient (it is the border): only the other one still moves."""
+    x = waypoints[..., 0].clamp(margin, width - margin)
+    y = waypoints[..., 1].clamp(margin, height - margin)
+    return torch.stack((x, y), dim=-1)
+
+
 def locate_waypoints(positions, edge_index, waypoints):
     """Inverse of place_waypoints: waypoints (E, K, 2) -> fractions (E, K), offsets (E, K).
 
