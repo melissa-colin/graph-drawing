@@ -42,7 +42,7 @@ from train import REFINE_WEIGHTS
 from waypoints import locate_waypoints
 
 # ----------------------------------------------------------------------------- settings
-MODEL = Path("runs/model_waypoints.pt")   # a model with a waypoint head
+MODEL = Path("runs/waypoints/model_waypoints.pt")   # a model with a waypoint head
 DATA_DIR = Path("data/rome")
 WEIGHTS = [0.0, 20.0, 80.0, 300.0, 1000.0]  # weights of edge_length to compare
 MAX_GRAPHS = None       # validation graphs used (None: all); fewer for a quick run
@@ -50,7 +50,7 @@ BATCH_SIZE = 64         # graphs refined together (each keeps its own positions)
 BENT_PX = 2.0           # an edge counts as bent when a waypoint is more than this off the straight segment
 RENDERED = (0.2, 0.5, 0.8, 0.95)  # graphs rendered: quantiles of the validation graphs sorted by edge count
 CORNER_RADIUS = 6.0     # rounding of the corners in the images, in pixels
-OUT = Path("runs/edge_length_weight")
+OUT = Path("runs/waypoints/resultats/edge_length_weight")
 SEED = 0
 
 # Metrics measured on every drawing (keys of Loss), then the number of crossings and the bent edges.
