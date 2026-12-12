@@ -12,6 +12,7 @@ from metrics.stress import scaled_stress, stress
 from metrics.overlaps_vectorised import node_overlaps, edge_overlaps, edge_node_overlaps
 from metrics.edge_crossings import edge_crossings
 from metrics.edge_angles import edge_angles
+from metrics.edge_length import edge_length
 
 LossFn = Callable[[Layout, GraphInput], tuple[torch.Tensor, dict[str, torch.Tensor]]]
 
@@ -38,6 +39,7 @@ class Loss(nn.Module):
             "edge_anlges": edge_angles,
             "edge_crossings": edge_crossings,
             "edge_node_overlaps": edge_node_overlaps,
+            "edge_length": edge_length,
         }
 
         for name, metric_fn in metrics.items():
