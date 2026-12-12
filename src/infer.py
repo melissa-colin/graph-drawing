@@ -16,7 +16,7 @@ def load_model(model_path: Path, **overrides) -> LayoutModel:
     """Rebuild a model from a checkpoint saved by train.py.
 
     overrides: constructor arguments that replace those of the checkpoint. Used to fine-tune with waypoints
-    a model trained without them (phase 1): load_model(path, num_waypoints=2, max_offset=30.0) adds a new
+    a model trained without them (phase 1): load_model(path, num_waypoints=1, max_offset=30.0) adds a new
     waypoint head, which starts with zero offsets (straight edges, see WaypointHead). Its weights are the only
     ones allowed to be missing from the checkpoint.
     """

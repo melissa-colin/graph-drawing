@@ -241,4 +241,4 @@ if __name__ == "__main__":
     # phase 2: fine-tuning with the screen metrics (~25 min)
     main(data_dir, Path("runs/model.pt"), epochs=8, lr=1e-4, loss_fn=Loss(weights=PHASE_2_WEIGHTS),
          batch_size=4, patience=3, init_path=Path("runs/model_phase1.pt"),
-         num_waypoints=2, max_offset=30.0)  # curved edges: the waypoint head is added here, see load_model
+         num_waypoints=1, max_offset=30.0)  # curved edges: the waypoint head is added here, see load_model
