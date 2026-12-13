@@ -55,7 +55,6 @@ def _crossing_segments(path, i, j):
     return i[p], j[p], s, t
 
 
-
 def edge_crossings(layout: Layout, graph: GraphInput) -> torch.Tensor:
     """Edge crossings, as a loss: sum over the crossing pairs of segments of the smallest move that uncrosses them.
 

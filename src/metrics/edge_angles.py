@@ -7,7 +7,6 @@ from metrics.batching import cached, node_graph, per_graph
 
 
 def edge_angles(layout: Layout, graph: GraphInput) -> torch.Tensor:
-
     """Angular resolution, as a loss: mean over the nodes of degree >= 2 of 1 - theta_min(v) / theta_ideal(v).
 
     theta_min(v): smallest angle between two consecutive edges around v.
@@ -16,7 +15,6 @@ def edge_angles(layout: Layout, graph: GraphInput) -> torch.Tensor:
     of Purchase (2002), as used in the graph drawing literature.
     graph can be a PyG batch: mean over the nodes of each graph, then mean over the graphs.
     """
-
     pos = layout.positions
     n = pos.shape[0]
     two_pi = 2 * math.pi
