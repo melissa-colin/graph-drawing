@@ -82,7 +82,6 @@ def draw_edge(canvas, a, b, w, color="black"):
     _draw(canvas, box, lambda X, Y: edge_coverage(X, Y, a, b, w), color)
 
 
-# ---------- modif ------------
 # Curved edges (Quentin): an edge through its waypoints, corners rounded by quadratic Bézier curves.
 def rounded_path(points, d, n=12):
     """Points of the broken line `points`, each corner replaced by a quadratic Bézier curve that starts
@@ -112,4 +111,3 @@ def draw_path(canvas, points, w, d, color="black"):
         draw_edge(canvas, a, b, w, color)
     for p in path[1:-1]:  # fill the small gaps between the flat ends of consecutive pieces
         draw_node(canvas, p, w / 2, color)
-# ---------- fin modif ------------
