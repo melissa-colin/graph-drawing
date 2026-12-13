@@ -21,12 +21,14 @@ edges over nodes -8.9 %, edges close to nodes -6.4 %; stress, angles and node ov
 
 One waypoint per edge only: a straight layout gets one (in the middle, unchanged unless rerouted).
 
-Guided search (router_net.py): `todo` limits the search to some edges and `side` to one side of each
+Guided search (network.py): `todo` limits the search to some edges and `side` to one side of each
 (+1: offsets along the normal (-dy, dx), -1: the other side), PASSES can be lowered with `passes`.
 """
 import torch
 
 from data.output import Layout
+from metrics.edge_crossings import _crosses  # same crossing test as the metric
+from metrics.overlaps_vectorised import _point_segment_distance
 
 FRACTIONS = torch.linspace(0.1, 0.9, 10)   # candidate positions along the edge (same range as min_gap 0.1)
 OFFSETS = torch.linspace(-100.0, 100.0, 21)  # candidate offsets along the normal, in pixels
@@ -36,24 +38,6 @@ EDGE_CLEAR = 4.0      # px from the edges it neither crosses nor shares a node w
 WAYPOINT_CLEAR = 8.0  # px from the waypoint to every other edge
 MAX_STRETCH = 1.5     # route length / straight length
 MIN_ANGLE = 60.0      # degrees, angle of the edge at its waypoint (180 = straight)
-
-
-def _side(a, b, p):
-    ab = b - a
-    return ab[..., 0] * (p[..., 1] - a[..., 1]) - ab[..., 1] * (p[..., 0] - a[..., 0])
-
-
-def _crosses(a, b, c, d):
-    """Strict crossing of the segments [a, b] and [c, d] (broadcast shapes (..., 2)): same test as
-    metrics.edge_crossings (segments sharing an endpoint never cross)."""
-    return (_side(a, b, c) * _side(a, b, d) < 0) & (_side(c, d, a) * _side(c, d, b) < 0)
-
-
-def _distance(a, b, p):
-    """Distance from the points p to the segments [a, b] (broadcast shapes (..., 2))."""
-    ab = b - a
-    t = (((p - a) * ab).sum(-1) / ab.square().sum(-1).clamp_min(1e-9)).clamp(0, 1)
-    return (p - (a + t[..., None] * ab)).norm(dim=-1)
 
 
 def _route_graph(pos, u, v, waypoints, width, height, margin, todo=None, side=None, passes=PASSES):
@@ -93,8 +77,8 @@ def _route_graph(pos, u, v, waypoints, width, height, margin, todo=None, side=No
             n_cross = first.sum(1) + second.sum(1)
 
             far = pos[(nodes != u[e]) & (nodes != v[e])][None]           # (1, M, 2)
-            ok = ((_distance(s, cand[:, None], far).amin(1) >= NODE_CLEAR)
-                  & (_distance(cand[:, None], g, far).amin(1) >= NODE_CLEAR))
+            ok = ((_point_segment_distance(far, s, cand[:, None]).amin(1) >= NODE_CLEAR)
+                  & (_point_segment_distance(far, cand[:, None], g).amin(1) >= NODE_CLEAR))
             ok &= (cand[:, 0] >= margin) & (cand[:, 0] <= width - margin)
             ok &= (cand[:, 1] >= margin) & (cand[:, 1] <= height - margin)
             route_length = (cand - s).norm(dim=1) + (g - cand).norm(dim=1)
@@ -102,7 +86,7 @@ def _route_graph(pos, u, v, waypoints, width, height, margin, todo=None, side=No
             to_s, to_g = s - cand, g - cand
             cos = (to_s * to_g).sum(1) / (to_s.norm(dim=1) * to_g.norm(dim=1)).clamp_min(1e-9)
             ok &= cos <= min_cos
-            ok &= _distance(A[:, None], B[:, None], cand[None]).amin(0) >= WAYPOINT_CLEAR
+            ok &= _point_segment_distance(cand[None], A[:, None], B[:, None]).amin(0) >= WAYPOINT_CLEAR
             # no running along another edge: each segment of the route vs each other segment that it
             # neither crosses nor shares a node with (other segments touch a node only at their own end)
             start = torch.cat((u[others], torch.full_like(u[others], -1)))
@@ -113,12 +97,17 @@ def _route_graph(pos, u, v, waypoints, width, height, margin, todo=None, side=No
                 # its waypoint passes close to its other segment, which must not count as running along it
                 crossing = (crossing[:, :n] | crossing[:, n:]).repeat(1, 2)
                 shares = (start == node) | (end == node)
-                gap = torch.minimum(torch.minimum(_distance(a, b, A[None]), _distance(a, b, B[None])),
-                                    torch.minimum(_distance(A[None], B[None], a), _distance(A[None], B[None], b)))
+                # distance between two segments: the smallest distance from an end of one to the other
+                gap = torch.minimum(
+                    torch.minimum(_point_segment_distance(A[None], a, b), _point_segment_distance(B[None], a, b)),
+                    torch.minimum(_point_segment_distance(a, A[None], B[None]),
+                                  _point_segment_distance(b, A[None], B[None])))
                 ok &= ~((gap < EDGE_CLEAR) & ~crossing & ~shares[None]).any(1)
             ok[0] = True  # the current route stays allowed
 
-            score = torch.where(ok, n_cross.to(pos) * 1e6 + route_length, torch.full_like(route_length, float("inf")))
+            # fewest crossings first, then the shortest route; forbidden candidates: infinite score
+            score = torch.where(ok, n_cross.to(pos) * 1e6 + route_length,
+                                torch.full_like(route_length, float("inf")))
             best = int(score.argmin())
             if best != 0 and n_cross[best] < n_cross[0]:
                 waypoints[e] = cand[best]

@@ -274,7 +274,8 @@ def edge_node_overlaps(layout, graph, softness=0.5):
 
 
 def _point_segment_distance(p, a, b):
-    """Distance de chaque point p au segment [a, b] correspondant. Tous de forme (K, 2)."""
+    """Distance de chaque point p au segment [a, b] correspondant. Formes (..., 2), avec broadcasting
+    (utilisée aussi par le routage, routing/search.py)."""
     ab = b - a
     t = (((p - a) * ab).sum(-1) / (ab * ab).sum(-1).clamp_min(1e-12)).clamp(0, 1)
-    return (p - (a + t[:, None] * ab)).norm(dim=-1)
+    return (p - (a + t[..., None] * ab)).norm(dim=-1)

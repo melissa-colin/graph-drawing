@@ -9,11 +9,10 @@ from data.output import Layout, save_png, save_positions
 from loss import Loss
 from model import LayoutModel
 from refine import ROUNDS, STEPS, draw
-from router_net import guided_route, load_router_net
-from routing import route
+from routing import guided_route, load_router_net, route
 from train import REFINE_WEIGHTS
 
-ROUTER_NET = Path("runs/waypoints/router_net.pt")  # default network of --route network
+ROUTER_NET = Path("runs/router_net.pt")  # default network of --route network
 
 
 def load_model(model_path: Path, **overrides) -> LayoutModel:
@@ -52,8 +51,8 @@ def infer(model_path: Path, graphml_path: Path, rounds: int = ROUNDS, steps: int
           routing: str = "none", router_net: Path = ROUTER_NET) -> tuple[Layout, GraphInput]:
     """Draw a graph: the model with `rounds` rounds, then `steps` refinement steps on the positions with the
     refinement loss of train.REFINE_WEIGHTS (see refine.py; steps = 0 for the model alone), then the routing
-    of the edges that cross others: "none", "full" (routing.route) or "network" (router_net.guided_route,
-    about 10 times faster, straight drawings only, network router_net)."""
+    of the edges that cross others: "none", "full" (routing.route) or "network" (routing.guided_route,
+    about 10 times faster, network router_net)."""
     graph = load_graphml(graphml_path, node_size=4.0)
     model = load_model(model_path)
     layout = draw(model, graph, Loss(weights=REFINE_WEIGHTS), rounds, steps)
@@ -76,8 +75,8 @@ if __name__ == "__main__":
     parser.add_argument("--corner-radius", type=float, default=6.0,
                         help="rounding of the corners at the waypoints, in pixels (0: sharp corners)")
     parser.add_argument("--route", choices=("none", "full", "network"), default="none",
-                        help="reroute the edges that cross others: full search (routing.py, slow) or search "
-                             "guided by the routing network (router_net.py, straight drawings only)")
+                        help="reroute the edges that cross others: full search (routing/search.py, slow) or search "
+                             "guided by the routing network (routing/network.py)")
     parser.add_argument("--router-net", type=Path, default=ROUTER_NET, help="network of --route network")
     args = parser.parse_args()
 

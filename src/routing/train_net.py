@@ -1,19 +1,19 @@
-"""Train the routing network (router_net.py) on the answers of routing.py.
+"""Train the routing network (network.py) on the answers of the full search (search.py).
 
-Run from the project root:  python src/tools/train_router_net.py
+Run from the project root:  python src/routing/train_net.py
 The settings are the constants at the top of the file (MODEL, TARGETS, OUT, ...).
 
 1. Teacher's answers, for the training and validation graphs: drawing of MODEL (refine.draw: ROUNDS rounds
-   + refinement, straight edges), then routing.route. Saved per graph: node positions (N, 2) of the drawing,
-   and per edge (graph.edge_index order) the routed waypoint relative to its nodes: fraction along the edge,
-   offset along its normal, rerouted or not. Long (about 1 h for the 10 000 training graphs on an Apple M2,
-   WORKERS processes): cached in TARGETS (targets.pt, targets_val.pt) and reused when present. Delete them
-   after changing MODEL or routing.py.
-2. Training: features (router_net.edge_features) of the edges that cross others, with the teacher's
+   + refinement, with or without waypoints), then routing.route (full search). Saved per graph: node
+   positions (N, 2) of the drawing, and per edge (graph.edge_index order): rerouted or not, and the offset of
+   the routed waypoint along the normal of the edge (its sign gives the side of the detour). Long (about
+   1 h for the 10 000 training graphs on an Apple M2, WORKERS processes): cached in TARGETS (targets.pt,
+   targets_val.pt) and reused when present. Delete them after changing MODEL or search.py.
+2. Training: features (network.edge_features) of the edges that cross others, with the teacher's
    positions; class straight / left / right, cross-entropy with weight DETOUR_WEIGHT on the two detour
    classes (about 7 % of the crossing edges). Kept: the epoch with the lowest validation loss. About 1 min.
 
-Output: OUT (router_net.load_router_net), with the validation recall and precision of the detours printed.
+Output: OUT (network.load_router_net), with the validation recall and precision of the detours printed.
 """
 import sys
 import time
@@ -28,8 +28,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 MODEL = ROOT / "runs/model.pt"
 DATA = ROOT / "data/rome"
-TARGETS = ROOT / "runs/waypoints/router_targets"
-OUT = ROOT / "runs/waypoints/router_net.pt"
+TARGETS = ROOT / "runs/router_targets"
+OUT = ROOT / "runs/router_net.pt"
 WORKERS = 4
 HIDDEN = 128
 DETOUR_WEIGHT = 3.0
@@ -56,10 +56,13 @@ def _teacher(args):
         torch.manual_seed(0)
         layout = draw(model, graph, loss_fn)
         routed = route(layout, graph)
-        fraction, offset = locate_waypoints(routed.positions, graph.edge_index, routed.waypoints)
-        moved = offset[:, 0].abs() > 1e-3
+        _, offset = locate_waypoints(routed.positions, graph.edge_index, routed.waypoints)
+        # rerouted: the routing moved the waypoint (a curved model's drawing has waypoints off the segment already)
+        if layout.waypoints is None:
+            moved = offset[:, 0].abs() > 1e-3
+        else:
+            moved = (routed.waypoints - layout.waypoints).norm(dim=-1)[:, 0] > 1e-3
         result[name] = {"pos": layout.positions.detach().clone(),
-                        "fraction": torch.where(moved, fraction[:, 0], 0.5).clone(),
                         "offset": torch.where(moved, offset[:, 0], 0.0).clone(),
                         "rerouted": moved.clone()}
         if k % 200 == 0:
@@ -83,7 +86,7 @@ def teacher_answers(names: list[str], path: Path) -> dict:
 
 def edge_dataset(answers: dict, graphs: dict):
     """Features and classes (0 straight, 1 left, 2 right) of the crossing edges of all the graphs."""
-    from router_net import edge_features
+    from routing.network import edge_features
     features, classes = [], []
     for name, answer in answers.items():
         f, crossing = edge_features(answer["pos"], graphs[name].edge_index)
@@ -95,7 +98,7 @@ def edge_dataset(answers: dict, graphs: dict):
 
 def main() -> None:
     from data.input import load_dataset, split_dataset
-    from router_net import RouterNet
+    from routing.network import RouterNet
     torch.manual_seed(0)
     train_files, val_files, _ = split_dataset(DATA)
     graphs = load_dataset(DATA)
@@ -139,7 +142,7 @@ def main() -> None:
     print(f"Validation: recall {common / max((c_val > 0).sum().item(), 1):.1%}, "
           f"precision {common / max((predicted > 0).sum().item(), 1):.1%}, "
           f"right side {((predicted == c_val) & (c_val > 0)).sum().item() / max(common, 1):.1%} "
-          f"(argmax; guided search: router_net.THRESHOLD)")
+          f"(argmax; guided search: network.THRESHOLD)")
     print(f"Saved: {OUT}")
 
 

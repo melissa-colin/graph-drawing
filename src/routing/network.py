@@ -1,4 +1,4 @@
-"""Routing network: a small network that tells routing.py which edges to reroute and on which side.
+"""Routing network: a small network that tells the search (search.py) which edges to reroute and on which side.
 
 routing.route tries 210 waypoints for every edge that crosses another (about 44 % of the edges): slow
 (about 0.5 s per graph on an Apple M2 CPU, 3 times the model + refinement). This network looks at each
@@ -8,10 +8,12 @@ the edges with a detour probability above THRESHOLD, and only on the predicted s
 
 Input: FEATURES geometric features per edge, computed from the node positions (crossings, how far the
 crossed edges stick out on each side, nodes beside the edge, length, degrees...). Model: a 3-layer MLP,
-trained on the routing's answers (tools/train_router_net.py). The network only chooses where to search:
-the detour itself, and its readability constraints, still come from routing.py.
+trained on the routing's answers (train_net.py). The network only chooses where to search:
+the detour itself, and its readability constraints, still come from search.py.
 
-Only for straight drawings (it was trained on the refined straight drawings of runs/model.pt).
+Works with straight and curved drawings (1 waypoint per edge): the features only use the node positions,
+and the waypoints of the edges that are not rerouted are kept. Train it on the drawings of the model it
+will be used with (train_net.py).
 Validation (531 graphs, runs/model.pt + refinement): crossings -8.6 % (full routing: -9.9 %), other
 metrics unchanged, about 48 ms per graph instead of about 400 ms.
 """
@@ -21,7 +23,8 @@ import torch
 import torch.nn as nn
 
 from data.output import Layout
-from routing import _crosses, route
+from metrics.edge_crossings import _crosses
+from routing.search import route
 
 FEATURES = 17
 THRESHOLD = 0.15  # detour probability above which an edge is searched (lower: more edges, slower, closer to full)
@@ -89,7 +92,7 @@ class RouterNet(nn.Module):
 
 
 def load_router_net(path: Path) -> RouterNet:
-    """Network saved by tools/train_router_net.py, in eval mode."""
+    """Network saved by train_net.py, in eval mode."""
     checkpoint = torch.load(path, map_location="cpu")
     net = RouterNet(**checkpoint["config"])
     net.load_state_dict(checkpoint["state_dict"])
@@ -102,15 +105,10 @@ def guided_route(layout: Layout, graph, net: RouterNet, threshold: float = THRES
                  passes: int = PASSES) -> Layout:
     """Like routing.route, with the search limited to the edges and sides chosen by the network.
 
-    layout: straight drawing (waypoints None or in the middle of their edges). graph can be a PyG batch."""
+    layout: straight (waypoints None) or with 1 waypoint per edge. graph can be a PyG batch."""
     pos = layout.positions.detach().cpu()
     edge_index = graph.edge_index.cpu()
     u, v = edge_index
-    if layout.waypoints is not None:
-        bend = (layout.waypoints.detach().cpu() - ((pos[u] + pos[v]) / 2)[:, None]).norm(dim=-1).amax()
-        if bend > 1e-3:
-            raise ValueError("guided_route needs a straight drawing (the network was trained on straight edges); "
-                             "use routing.route for a drawing with curved edges")
     batch = getattr(graph, "batch", None)
     batch = batch.cpu() if batch is not None else torch.zeros(pos.shape[0], dtype=torch.long)
     edge_graph = batch[u]
@@ -123,7 +121,8 @@ def guided_route(layout: Layout, graph, net: RouterNet, threshold: float = THRES
         p = net(features).softmax(dim=1)
         todo[idx] = crossing & (1 - p[:, 0] > threshold)
         side[idx] = torch.where(p[:, 1] >= p[:, 2], 1.0, -1.0)
-    straight = Layout(pos, layout.width, layout.height, None, layout.corner_radius)
-    routed = route(straight, graph.cpu() if hasattr(graph, "cpu") else graph, todo=todo, side=side, passes=passes)
+    waypoints = None if layout.waypoints is None else layout.waypoints.detach().cpu()
+    base = Layout(pos, layout.width, layout.height, waypoints, layout.corner_radius)
+    routed = route(base, graph.cpu() if hasattr(graph, "cpu") else graph, todo=todo, side=side, passes=passes)
     return Layout(layout.positions, layout.width, layout.height,
                   routed.waypoints.to(layout.positions.device), layout.corner_radius)

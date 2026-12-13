@@ -13,6 +13,13 @@ def _side(a, b, p):
     return cross / ab.norm(dim=-1).clamp_min(1e-9)
 
 
+def _crosses(a, b, c, d):
+    """Proper crossing of the segments [a, b] and [c, d] (any shapes (..., 2), broadcasting included):
+    each segment has the two ends of the other strictly on both sides of its line, so segments that
+    only touch (a shared node or waypoint) never cross. Also used by the routing (routing/search.py)."""
+    return (_side(a, b, c) * _side(a, b, d) < 0) & (_side(c, d, a) * _side(c, d, b) < 0)
+
+
 def _candidate_pairs(graph, device):
     """Pairs (i, j), i <= j, of edges of the same graph. With waypoints, two edges sharing a node can cross
     elsewhere along their paths, so (unlike straight edges) they are not excluded, and an edge can cross
@@ -37,14 +44,8 @@ def _crossing_segments(path, i, j):
     a, b = start[i][:, :, None], end[i][:, :, None]
     c, d = start[j][:, None], end[j][:, None]
 
-    # Signed distances to the supporting lines
-    sab_c = _side(a, b, c)
-    sab_d = _side(a, b, d)
-    scd_a = _side(c, d, a)
-    scd_b = _side(c, d, b)
-
     # Proper intersections in the interior of both segments
-    crossing = (sab_c * sab_d < 0) & (scd_a * scd_b < 0)
+    crossing = _crosses(a, b, c, d)
 
     # same edge: keep segments s < t - 1 only
     seg = torch.arange(n_seg, device=path.device)
