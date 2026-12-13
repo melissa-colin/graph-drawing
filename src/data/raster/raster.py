@@ -14,6 +14,8 @@ def _pixel_area(Q, X, Y):
     """Area of the shape inside the pixels whose top-left corners are (X, Y)."""
     return Q(X + 1, Y + 1) - Q(X, Y + 1) - Q(X + 1, Y) + Q(X, Y)
 
+
+
 def _draw(canvas, box, coverage, color):
     """Blend `color` into the canvas, weighted by the coverage of each pixel."""
     # avoid drawing outside the canvas
@@ -40,7 +42,9 @@ def to_uint8(canvas):
     """Convert pixel values from [0, 1] to [0, 255]."""
     return (np.clip(canvas, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
+
 # ===== NODE (disk of center c, radius r) =====
+
 def _disk_quadrant(x, y, r):
     """Calculate the cumulative area of a disk of radius r."""
 
@@ -90,6 +94,7 @@ def _edge_corners(a, b, w):
     # vector perpendicular to ab
     nx, ny = -dy / L * w / 2, dx / L * w / 2
     return [(a[0] - nx, a[1] - ny), (b[0] - nx, b[1] - ny), (b[0] + nx, b[1] + ny), (a[0] + nx, a[1] + ny)]
+
 
 def _polygon_quadrant(x, y, corners):
     """Calculate the cumulative area of a convex polygon."""
@@ -181,7 +186,7 @@ def rounded_polyline(points, d, n=12):
 
         # aligned points: nothing to round
         if abs(u1[0] * u2[1] - u1[1] * u2[0]) < 1e-9 and u1 @ u2 < 0:
-            out.append(tuple(p))                        # 
+            out.append(tuple(p))
             continue
 
         # create the rounded edge
@@ -190,7 +195,7 @@ def rounded_polyline(points, d, n=12):
         b = p + u2 * corner_cut
         curve = (1 - t) ** 2 * a + 2 * t * (1 - t) * p + t ** 2 * b
         out.extend(tuple(q) for q in curve)
-    
+
     out.append(tuple(clean[-1]))
     return out
 

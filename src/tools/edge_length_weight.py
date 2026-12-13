@@ -98,7 +98,7 @@ def render(model, graphs, weights, bounds, out):
             layout = refine(start, graph, Loss({**REFINE_WEIGHTS, "edge_length": weight}), STEPS, **bounds)
             layout = replace(layout, corner_radius=CORNER_RADIUS)
             n_bent, largest = bent_stats(layout, graph)
-            save_png(layout, graph, tmp / "drawing.png", edge_mode="rounded")
+            save_png(layout, graph, tmp / "drawing.png")
             image = Image.open(tmp / "drawing.png").convert("RGB")
             label = (f"edge_length {weight:g}: {int(count_crossings(layout, graph))} croisements, "
                      f"{n_bent}/{largest.numel()} aretes courbees")

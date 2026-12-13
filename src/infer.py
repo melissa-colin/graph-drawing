@@ -83,5 +83,5 @@ if __name__ == "__main__":
 
     layout, graph = infer(args.model_path, args.graphml_path, args.rounds, args.steps, args.route, args.router_net)
     layout = replace(layout, corner_radius=args.corner_radius)
-    save_png(layout, graph, args.out_png, edge_mode="rounded")
+    save_png(layout, graph, args.out_png)
     save_positions(layout, graph, args.out_png.with_suffix(".json"))
