@@ -20,7 +20,10 @@ from data import Layout, load_graphml, save_png, save_positions
 # from metrics import loss
 from metrics import loss, node_graph, per_graph
 # ---------- fin modif ------------
-from model import LayoutModel
+# ---------- modif ------------
+# from model import LayoutModel
+from model import BEND, LayoutModel, place_waypoints, waypoint_offsets
+# ---------- fin modif ------------
 # ---------- modif ------------
 # from train import REFINE_WEIGHTS
 # ---------- fin modif ------------
@@ -29,14 +32,25 @@ ROUNDS = 12  # model rounds at inference (trained around 5: more rounds keep imp
 STEPS = 25   # refinement steps; chosen on the validation split
 
 
-def load_model(path):
+# ---------- modif ------------
+# def load_model(path):
+def load_model(path, waypoints=None):
+    """waypoints: to fine-tune with curved edges a model trained without them (a new waypoint head)."""
+# ---------- fin modif ------------
     checkpoint = torch.load(path, map_location="cpu")
     config = dict(checkpoint["config"])
+    # ---------- modif ------------
+    if waypoints is not None:
+        config["waypoints"] = waypoints
+    # ---------- fin modif ------------
     if config.pop("head", "separable") != "separable":  # saved before 15/11/2026
         raise ValueError(f"{path}: old model with the full soft-argmax head, no longer supported")
     config.pop("dropout", None)
     model = LayoutModel(**config)
-    model.load_state_dict(checkpoint["state_dict"])
+    # ---------- modif ------------
+    # model.load_state_dict(checkpoint["state_dict"])
+    model.load_state_dict(checkpoint["state_dict"], strict=waypoints is None)  # a new waypoint head starts fresh
+    # ---------- fin modif ------------
     # ---------- modif ------------
     model.loss_weights = checkpoint["loss_weights"]  # the refinement uses the loss of the end of training
     # ---------- fin modif ------------
@@ -49,16 +63,47 @@ def refine(layout, graph, weights, steps=STEPS, lr=1.0, margin=4.0):
 # ---------- fin modif ------------
     """Adam steps on the positions (lr: about 1 pixel per step), kept inside the frame. Works on a batch."""
     positions = layout.positions.detach().clone().requires_grad_(True)
-    optimizer = torch.optim.Adam([positions], lr=lr)
+    # ---------- modif ------------
+    # optimizer = torch.optim.Adam([positions], lr=lr)
+    # with torch.enable_grad():
+    #     for _ in range(steps):
+    #         optimizer.zero_grad()
+    #         loss(Layout(positions, layout.width, layout.height), graph, weights).backward()
+    #         optimizer.step()
+    #         with torch.no_grad():
+    #             positions[:, 0].clamp_(margin, layout.width - margin)
+    #             positions[:, 1].clamp_(margin, layout.height - margin)
+    # return Layout(positions.detach(), layout.width, layout.height)
+    # curved edges: the offsets of the waypoints are refined too, and the waypoints follow their nodes
+    u, v = graph.edge_index.to(positions.device)
+    groups = [{"params": [positions], "lr": lr}]
+    if layout.waypoints is not None:
+        offsets = waypoint_offsets(positions[u].detach(), positions[v].detach(), layout.waypoints.detach()).requires_grad_(True)
+        groups.append({"params": [offsets], "lr": 0.01})  # offsets are fractions of the edge length
+
+    def current():
+        if layout.waypoints is None:
+            return Layout(positions, layout.width, layout.height)
+        w = place_waypoints(positions[u], positions[v], offsets)
+        w = torch.stack((w[..., 0].clamp(margin, layout.width - margin), w[..., 1].clamp(margin, layout.height - margin)), dim=-1)
+        return Layout(positions, layout.width, layout.height, w)
+
+    optimizer = torch.optim.Adam(groups)
     with torch.enable_grad():
         for _ in range(steps):
             optimizer.zero_grad()
-            loss(Layout(positions, layout.width, layout.height), graph, weights).backward()
+            loss(current(), graph, weights).backward()
             optimizer.step()
             with torch.no_grad():
                 positions[:, 0].clamp_(margin, layout.width - margin)
                 positions[:, 1].clamp_(margin, layout.height - margin)
-    return Layout(positions.detach(), layout.width, layout.height)
+                if layout.waypoints is not None:
+                    offsets.clamp_(-BEND, BEND)
+    with torch.no_grad():
+        result = current()
+    return Layout(result.positions.detach(), layout.width, layout.height,
+                  None if result.waypoints is None else result.waypoints.detach())
+    # ---------- fin modif ------------
 
 
 # ---------- modif ------------
@@ -69,7 +114,11 @@ def center(layout, graph):
     index, num_graphs = node_graph(graph, pos.device)
     shift = torch.stack([(size - per_graph(pos[:, k], index, num_graphs, "amax") - per_graph(pos[:, k], index, num_graphs, "amin")) / 2
                          for k, size in ((0, layout.width), (1, layout.height))], dim=1)
-    return Layout(pos + shift[index], layout.width, layout.height)
+    # return Layout(pos + shift[index], layout.width, layout.height)
+    if layout.waypoints is None:
+        return Layout(pos + shift[index], layout.width, layout.height)
+    edge_shift = shift[index[graph.edge_index[0].to(pos.device)]]
+    return Layout(pos + shift[index], layout.width, layout.height, layout.waypoints + edge_shift[:, None])
 # ---------- fin modif ------------
 
 
@@ -96,8 +145,15 @@ def draw(model, graph, rounds=ROUNDS, steps=STEPS, width=None, height=None):
         return center(layout, graph)
     if getattr(graph, "batch", None) is None:
         device = layout.positions.device
-        refined = refine(Layout(layout.positions.cpu(), layout.width, layout.height), graph.cpu(), model.loss_weights, steps)
-        return center(Layout(refined.positions.to(device), layout.width, layout.height), graph)
+        # ---------- modif ------------
+        # refined = refine(Layout(layout.positions.cpu(), layout.width, layout.height), graph.cpu(), model.loss_weights, steps)
+        # return center(Layout(refined.positions.to(device), layout.width, layout.height), graph)
+        cpu = Layout(layout.positions.cpu(), layout.width, layout.height,
+                     None if layout.waypoints is None else layout.waypoints.cpu())
+        refined = refine(cpu, graph.cpu(), model.loss_weights, steps)
+        return center(Layout(refined.positions.to(device), layout.width, layout.height,
+                             None if refined.waypoints is None else refined.waypoints.to(device)), graph)
+        # ---------- fin modif ------------
     return center(refine(layout, graph, model.loss_weights, steps), graph)
     # ---------- fin modif ------------
 

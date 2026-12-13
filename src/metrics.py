@@ -12,7 +12,9 @@ import torch
 # ---------- modif ------------
 from torch_geometric.data import Data
 # ---------- fin modif ------------
-from torch_geometric.utils import to_undirected
+# ---------- modif ------------
+# from torch_geometric.utils import to_undirected
+# ---------- fin modif ------------
 # ---------- modif ------------
 from data import Layout
 # ---------- fin modif ------------
@@ -145,9 +147,40 @@ def node_overlaps(layout, graph):
     return _overlap(x0, y0, x1, y1, disk(pi, ri), disk(pj, rj), pos) / num_graphs
 
 
-def _share_node(u, v):
-    """(E, E): the two edges have an end in common."""
-    return (u[:, None] == u[None, :]) | (u[:, None] == v[None, :]) | (v[:, None] == u[None, :]) | (v[:, None] == v[None, :])
+# ---------- modif ------------
+# replaced by _touching (below), which also handles the pieces of curved edges
+# def _share_node(u, v):
+#     """(E, E): the two edges have an end in common."""
+#     return (u[:, None] == u[None, :]) | (u[:, None] == v[None, :]) | (v[:, None] == u[None, :]) | (v[:, None] == v[None, :])
+# ---------- fin modif ------------
+
+
+# ---------- modif ------------
+# Curved edges (waypoints, idea and first version by Quentin): an edge is the broken line source ->
+# waypoints -> target. The edge metrics work on its straight pieces (segments) instead of on the edges.
+def segments(layout, graph):
+    """Straight pieces of the edges: one per straight edge, K + 1 per edge with layout.waypoints (E, K, 2).
+    Returns their ends a, b (S, 2) (with gradient), the edge of each one (S,), its rank along its edge (S,),
+    and the node at each end (S,), -1 at a waypoint."""
+    pos = layout.positions
+    u, v = graph.edge_index.to(pos.device)
+    k = 0 if layout.waypoints is None else layout.waypoints.shape[1]
+    path = pos[u][:, None] if k == 0 else torch.cat((pos[u][:, None], layout.waypoints), dim=1)
+    path = torch.cat((path, pos[v][:, None]), dim=1)  # (E, K + 2, 2)
+    a, b = path[:, :-1].reshape(-1, 2), path[:, 1:].reshape(-1, 2)
+    edge = torch.arange(u.numel(), device=pos.device).repeat_interleave(k + 1)
+    rank = torch.arange(k + 1, device=pos.device).repeat(u.numel())
+    none = torch.full_like(edge, -1)
+    return a, b, edge, rank, torch.where(rank == 0, u[edge], none), torch.where(rank == k, v[edge], none)
+
+
+def _touching(edge, rank, start, end):
+    """(S, S): two segments that touch by construction (their contact is not a defect): an end on the same
+    node, or the same or consecutive pieces of one edge. For straight edges: the edges with a common node."""
+    same = lambda x, y: (x[:, None] == y[None, :]) & (x[:, None] >= 0)
+    node = same(start, start) | same(start, end) | same(end, start) | same(end, end)
+    return node | ((edge[:, None] == edge[None, :]) & ((rank[:, None] - rank[None, :]).abs() <= 1))
+# ---------- fin modif ------------
 
 
 def _clip_to_strip(p0, p1, a, b, half_width):
@@ -168,12 +201,21 @@ def edge_overlaps(layout, graph):
     """Area (pixels) where two thick edges without a common node overlap."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    u, v = graph.edge_index.to(pos.device)
-    edge_graph = node_graph_index[u]
-    w = edge_widths(graph, edge_graph, pos)
-    pu, pv = pos[u], pos[v]
+    # ---------- modif ------------
+    # u, v = graph.edge_index.to(pos.device)
+    # edge_graph = node_graph_index[u]
+    # w = edge_widths(graph, edge_graph, pos)
+    # pu, pv = pos[u], pos[v]
+    pu, pv, edge, rank, start, end = segments(layout, graph)
+    edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)]
+    w = edge_widths(graph, edge_graph, pos)[edge]
+    edge_graph = edge_graph[edge]
+    # ---------- fin modif ------------
     with torch.no_grad():
-        allowed = torch.triu(~_share_node(u, v) & (edge_graph[:, None] == edge_graph[None, :]), diagonal=1)
+        # ---------- modif ------------
+        # allowed = torch.triu(~_share_node(u, v) & (edge_graph[:, None] == edge_graph[None, :]), diagonal=1)
+        allowed = torch.triu(~_touching(edge, rank, start, end) & (edge_graph[:, None] == edge_graph[None, :]), diagonal=1)
+        # ---------- fin modif ------------
         box_min, box_max = torch.minimum(pu, pv) - w[:, None] / 2, torch.maximum(pu, pv) + w[:, None] / 2
         touch = ((box_min[:, None] - 2 * MARGIN < box_max[None, :]) & (box_min[None, :] - 2 * MARGIN < box_max[:, None])).all(dim=-1)
         i, j = (touch & allowed).nonzero(as_tuple=True)
@@ -204,21 +246,39 @@ def edge_node_overlaps(layout, graph, clearance=0.0):
     pos = layout.positions
     r = graph.node_size.to(device=pos.device, dtype=pos.dtype) + clearance
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    u, v = graph.edge_index.to(pos.device)
-    edge_graph = node_graph_index[u]
-    w = edge_widths(graph, edge_graph, pos)
+    # ---------- modif ------------
+    # u, v = graph.edge_index.to(pos.device)
+    # edge_graph = node_graph_index[u]
+    # w = edge_widths(graph, edge_graph, pos)
+    seg_a, seg_b, edge, _, start, end = segments(layout, graph)
+    edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)]
+    w = edge_widths(graph, edge_graph, pos)[edge]
+    edge_graph = edge_graph[edge]
+    # ---------- fin modif ------------
     with torch.no_grad():
         nodes = torch.arange(pos.shape[0], device=pos.device)
-        candidates = (edge_graph[:, None] == node_graph_index[None, :]) & (u[:, None] != nodes) & (v[:, None] != nodes)
+        # ---------- modif ------------
+        # candidates = (edge_graph[:, None] == node_graph_index[None, :]) & (u[:, None] != nodes) & (v[:, None] != nodes)
+        # e, k = candidates.nonzero(as_tuple=True)
+        # keep = _point_segment_distance(pos[k], pos[u[e]], pos[v[e]]) < r[k] + w[e] / 2 + 2 * MARGIN
+        candidates = (edge_graph[:, None] == node_graph_index[None, :]) & (start[:, None] != nodes) & (end[:, None] != nodes)
         e, k = candidates.nonzero(as_tuple=True)
-        keep = _point_segment_distance(pos[k], pos[u[e]], pos[v[e]]) < r[k] + w[e] / 2 + 2 * MARGIN
+        keep = _point_segment_distance(pos[k], seg_a[e], seg_b[e]) < r[k] + w[e] / 2 + 2 * MARGIN
+        # ---------- fin modif ------------
         e, k = e[keep], k[keep]
         node_lo, node_hi = pos[k] - (r[k] + MARGIN)[:, None], pos[k] + (r[k] + MARGIN)[:, None]
-        edge_lo = torch.minimum(pos[u[e]], pos[v[e]]) - (w[e] / 2 + MARGIN)[:, None]
-        edge_hi = torch.maximum(pos[u[e]], pos[v[e]]) + (w[e] / 2 + MARGIN)[:, None]
+        # ---------- modif ------------
+        # edge_lo = torch.minimum(pos[u[e]], pos[v[e]]) - (w[e] / 2 + MARGIN)[:, None]
+        # edge_hi = torch.maximum(pos[u[e]], pos[v[e]]) + (w[e] / 2 + MARGIN)[:, None]
+        edge_lo = torch.minimum(seg_a[e], seg_b[e]) - (w[e] / 2 + MARGIN)[:, None]
+        edge_hi = torch.maximum(seg_a[e], seg_b[e]) + (w[e] / 2 + MARGIN)[:, None]
+        # ---------- fin modif ------------
         x0, y0, x1, y1, keep = _boxes(torch.maximum(node_lo, edge_lo), torch.minimum(node_hi, edge_hi), layout.width, layout.height)
     e, k, x0, y0, x1, y1 = (t[keep] for t in (e, k, x0, y0, x1, y1))
-    pa, pb, pk, we, rk = pos[u[e]], pos[v[e]], pos[k], w[e], r[k]
+    # ---------- modif ------------
+    # pa, pb, pk, we, rk = pos[u[e]], pos[v[e]], pos[k], w[e], r[k]
+    pa, pb, pk, we, rk = seg_a[e], seg_b[e], pos[k], w[e], r[k]
+    # ---------- fin modif ------------
     edge = lambda X, Y, idx: edge_coverage(X, Y, (_col(pa[idx, 0]), _col(pa[idx, 1])), (_col(pb[idx, 0]), _col(pb[idx, 1])), _col(we[idx]))
     disk = lambda X, Y, idx: node_coverage(X, Y, (_col(pk[idx, 0]), _col(pk[idx, 1])), _col(rk[idx]))
     return _overlap(x0, y0, x1, y1, edge, disk, pos) / num_graphs
@@ -232,33 +292,64 @@ def _side(a, b, p):
     return (ab[:, 0] * (p[:, 1] - a[:, 1]) - ab[:, 1] * (p[:, 0] - a[:, 0])) / ab.norm(dim=1).clamp_min(1e-9)
 
 
-def _crossing_pairs(pos, graph):
-    """Edges (u, v) and the pairs (i, j) of edges of a same graph, without a common node, that cross."""
+# ---------- modif ------------
+# def _crossing_pairs(pos, graph):
+#     """Edges (u, v) and the pairs (i, j) of edges of a same graph, without a common node, that cross."""
+#     node_graph_index, _ = node_graph(graph, pos.device)
+#     u, v = graph.edge_index.to(pos.device)
+#     edge_graph = node_graph_index[u]
+#     with torch.no_grad():
+#         i, j = torch.triu((edge_graph[:, None] == edge_graph[None, :]) & ~_share_node(u, v), diagonal=1).nonzero(as_tuple=True)
+#         a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
+#         crossing = (_side(a, b, c) * _side(a, b, d) < 0) & (_side(c, d, a) * _side(c, d, b) < 0)
+#     return u, v, i[crossing], j[crossing]
+#
+#
+# def edge_crossings(layout, graph):
+#     """For each pair of crossing edges, the smallest move of one end that uncrosses them (its distance to
+#     the line of the other edge), summed. Its gradient pushes that end to the other side."""
+#     pos = layout.positions
+#     u, v, i, j = _crossing_pairs(pos, graph)
+#     a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
+#     moves = torch.stack((_side(a, b, c).abs(), _side(a, b, d).abs(), _side(c, d, a).abs(), _side(c, d, b).abs()))
+#     return moves.min(dim=0).values.sum() / node_graph(graph, pos.device)[1]
+#
+#
+# def count_crossings(layout, graph):
+#     """Number of pairs of crossing edges (for the evaluation), mean over the graphs of a batch."""
+#     pos = layout.positions.detach()
+#     _, _, i, _ = _crossing_pairs(pos, graph)
+#     return torch.tensor(float(i.numel()), dtype=pos.dtype) / node_graph(graph, pos.device)[1]
+def _crossing_pairs(layout, graph):
+    """Ends a, b (S, 2) of the segments, and the pairs (i, j) of segments of a same graph that cross
+    (segments that touch by construction excluded: for straight edges, the edges with a common node)."""
+    pos = layout.positions
     node_graph_index, _ = node_graph(graph, pos.device)
-    u, v = graph.edge_index.to(pos.device)
-    edge_graph = node_graph_index[u]
+    a, b, edge, rank, start, end = segments(layout, graph)
+    seg_graph = node_graph_index[graph.edge_index[0].to(pos.device)][edge]
     with torch.no_grad():
-        i, j = torch.triu((edge_graph[:, None] == edge_graph[None, :]) & ~_share_node(u, v), diagonal=1).nonzero(as_tuple=True)
-        a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
-        crossing = (_side(a, b, c) * _side(a, b, d) < 0) & (_side(c, d, a) * _side(c, d, b) < 0)
-    return u, v, i[crossing], j[crossing]
+        i, j = torch.triu((seg_graph[:, None] == seg_graph[None, :]) & ~_touching(edge, rank, start, end), diagonal=1).nonzero(as_tuple=True)
+        p, q, r, t = a[i], b[i], a[j], b[j]
+        crossing = (_side(p, q, r) * _side(p, q, t) < 0) & (_side(r, t, p) * _side(r, t, q) < 0)
+    return a, b, i[crossing], j[crossing]
 
 
 def edge_crossings(layout, graph):
-    """For each pair of crossing edges, the smallest move of one end that uncrosses them (its distance to
-    the line of the other edge), summed. Its gradient pushes that end to the other side."""
-    pos = layout.positions
-    u, v, i, j = _crossing_pairs(pos, graph)
-    a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
-    moves = torch.stack((_side(a, b, c).abs(), _side(a, b, d).abs(), _side(c, d, a).abs(), _side(c, d, b).abs()))
-    return moves.min(dim=0).values.sum() / node_graph(graph, pos.device)[1]
+    """For each pair of crossing edges (pieces of edges, for curved ones), the smallest move of one end
+    that uncrosses them (its distance to the line of the other one), summed. Its gradient pushes that end
+    to the other side."""
+    a, b, i, j = _crossing_pairs(layout, graph)
+    p, q, r, t = a[i], b[i], a[j], b[j]
+    moves = torch.stack((_side(p, q, r).abs(), _side(p, q, t).abs(), _side(r, t, p).abs(), _side(r, t, q).abs()))
+    return moves.min(dim=0).values.sum() / node_graph(graph, layout.positions.device)[1]
 
 
 def count_crossings(layout, graph):
-    """Number of pairs of crossing edges (for the evaluation), mean over the graphs of a batch."""
-    pos = layout.positions.detach()
-    _, _, i, _ = _crossing_pairs(pos, graph)
-    return torch.tensor(float(i.numel()), dtype=pos.dtype) / node_graph(graph, pos.device)[1]
+    """Number of crossings (for the evaluation), mean over the graphs of a batch."""
+    with torch.no_grad():
+        _, _, i, _ = _crossing_pairs(layout, graph)
+    return torch.tensor(float(i.numel()), dtype=layout.positions.dtype) / node_graph(graph, layout.positions.device)[1]
+# ---------- fin modif ------------
 
 
 def edge_angles(layout, graph):
@@ -267,10 +358,19 @@ def edge_angles(layout, graph):
     pos = layout.positions
     n = pos.shape[0]
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    src, dst = to_undirected(graph.edge_index, num_nodes=graph.num_nodes).to(pos.device)  # each edge from both ends
+    # ---------- modif ------------
+    # src, dst = to_undirected(graph.edge_index, num_nodes=graph.num_nodes).to(pos.device)  # each edge from both ends
+    # degree = torch.bincount(src, minlength=n)
+    # has_angle = degree >= 2
+    # vec = pos[dst] - pos[src]
+    u, v = graph.edge_index.to(pos.device)
+    src = torch.cat((u, v))  # each edge from both ends
     degree = torch.bincount(src, minlength=n)
     has_angle = degree >= 2
-    vec = pos[dst] - pos[src]
+    # an edge leaves its node toward its first waypoint (curved edge) or toward its other end
+    toward = pos[torch.cat((v, u))] if layout.waypoints is None else torch.cat((layout.waypoints[:, 0], layout.waypoints[:, -1]))
+    vec = toward - pos[src]
+    # ---------- fin modif ------------
     valid = vec.detach().norm(dim=1) > 1e-6  # a zero-length edge has no direction
     vec = torch.where(valid[:, None], vec, vec.new_tensor([1.0, 0.0]))
     angle = torch.atan2(vec[:, 1], vec[:, 0])
@@ -345,11 +445,10 @@ def crossing_angles(layout, graph):
     """For each pair of crossing edges, cos^2 of their angle: 0 at a right angle, 1 when they are almost
     parallel. Larger crossing angles make graphs easier to read (Huang, Eades and Hong, Journal of Visual
     Languages and Computing 2014)."""
-    pos = layout.positions
-    u, v, i, j = _crossing_pairs(pos, graph)
-    a, b = pos[v[i]] - pos[u[i]], pos[v[j]] - pos[u[j]]
+    start, end, i, j = _crossing_pairs(layout, graph)
+    a, b = end[i] - start[i], end[j] - start[j]
     cos = (a * b).sum(dim=1) / (a.norm(dim=1) * b.norm(dim=1)).clamp_min(1e-9)
-    return (cos ** 2).sum() / node_graph(graph, pos.device)[1]
+    return (cos ** 2).sum() / node_graph(graph, layout.positions.device)[1]
 
 
 # ---------------------------------------------------------------------------------------------- shapes
@@ -380,12 +479,12 @@ def octilinear(layout, graph):
     1 half-way between."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    u, v = graph.edge_index.to(pos.device)
-    d = pos[v] - pos[u]
+    a, b, edge, _, _, _ = segments(layout, graph)  # each piece of a curved edge counts
+    d = b - a
     square = (d ** 2).sum(dim=1).clamp_min(1e-9)
     sin2 = 2 * d[:, 0] * d[:, 1] / square  # sin(2 theta)
     sin4 = 2 * sin2 * (d[:, 0] ** 2 - d[:, 1] ** 2) / square  # sin(4 theta) = 2 sin(2 theta) cos(2 theta)
-    edge_graph = node_graph_index[u]
+    edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)][edge]
     count = per_graph(torch.ones_like(sin4), edge_graph, num_graphs, "sum")
     return (per_graph(sin4 ** 2, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
 
@@ -467,20 +566,40 @@ def near_crossings(layout, graph):
     apart, so a tangle can be undone a little at a time."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    u, v = graph.edge_index.to(pos.device)
-    edge_graph = node_graph_index[u]
+    start, end, edge, rank, start_node, end_node = segments(layout, graph)  # pieces of the edges
+    edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)][edge]
     m = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph] / 4
     with torch.no_grad():
-        lo, hi = torch.minimum(pos[u], pos[v]) - m[:, None], torch.maximum(pos[u], pos[v]) + m[:, None]
+        lo, hi = torch.minimum(start, end) - m[:, None], torch.maximum(start, end) + m[:, None]
         boxes = (lo[:, None, :] <= hi[None, :, :]).all(-1) & (lo[None, :, :] <= hi[:, None, :]).all(-1)
-        i, j = torch.triu((edge_graph[:, None] == edge_graph[None, :]) & ~_share_node(u, v) & boxes, diagonal=1).nonzero(as_tuple=True)
-    a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
+        touch = _touching(edge, rank, start_node, end_node)
+        i, j = torch.triu((edge_graph[:, None] == edge_graph[None, :]) & ~touch & boxes, diagonal=1).nonzero(as_tuple=True)
+    a, b, c, d = start[i], end[i], start[j], end[j]
     sides = torch.stack((_side(a, b, c), _side(a, b, d), _side(c, d, a), _side(c, d, b)))
     crossing = (sides[0] * sides[1] < 0) & (sides[2] * sides[3] < 0)
     apart = torch.stack((_point_segment_distance(c, a, b), _point_segment_distance(d, a, b),
                          _point_segment_distance(a, c, d), _point_segment_distance(b, c, d))).min(dim=0).values
     dist = torch.where(crossing, -sides.abs().min(dim=0).values, apart)
     return (torch.relu(1 - dist / m[i]) ** 2).sum() / num_graphs
+
+
+def bends(layout, graph):
+    """Extra length of the curved edges: mean over the edges of length of the broken line / straight length
+    - 1, 0 for a straight edge. A brake: an edge only bends when another metric gains more (Quentin's
+    edge_length). The straight length is detached: it pulls the waypoints back to the segment, it does not
+    push the nodes apart."""
+    pos = layout.positions
+    if layout.waypoints is None:
+        return pos.new_zeros(())
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    a, b, edge, _, _, _ = segments(layout, graph)
+    u, v = graph.edge_index.to(pos.device)
+    length = torch.zeros(u.numel(), device=pos.device, dtype=pos.dtype).index_add_(0, edge, (b - a).norm(dim=1))
+    straight = (pos[v] - pos[u]).norm(dim=1)
+    excess = (length - straight) / straight.detach().clamp_min(1.0)
+    edge_graph = node_graph_index[u]
+    count = per_graph(torch.ones_like(excess), edge_graph, num_graphs, "sum")
+    return (per_graph(excess, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
 
 
 # METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": node_overlaps,
@@ -490,7 +609,8 @@ METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": no
            "edge_overlaps": edge_overlaps, "edge_angles": edge_angles, "edge_crossings": edge_crossings,
            "edge_node_overlaps": edge_node_overlaps, "edge_lengths": edge_lengths, "node_spacing": node_spacing,
            "space_usage": space_usage, "crossing_angles": crossing_angles, "multilevel": multilevel,
-           "near_crossings": near_crossings, "alignment": alignment, "octilinear": octilinear, "symmetry": symmetry}
+           "near_crossings": near_crossings, "alignment": alignment, "octilinear": octilinear, "symmetry": symmetry,
+           "bends": bends}
 # ---------- fin modif ------------
 
 

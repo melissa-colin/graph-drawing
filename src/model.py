@@ -99,17 +99,70 @@ class SoftArgmaxHead(nn.Module):
     # ---------- fin modif ------------
 
 
+# ---------- modif ------------
+# Curved edges (waypoints). Idea and first version: Quentin (WaypointHead, waypoints.py, on main).
+# Simplified: the waypoints sit at fixed places along the edge, only their offsets are learned, and an
+# offset is a fraction of the edge's length, so a bend has the same shape on a small and on a 4K screen.
+BEND = 0.5  # largest offset of a waypoint, as a fraction of the edge's length (about 45 degrees at the middle)
+
+
+def place_waypoints(a, b, offsets):
+    """Ends a, b (E, 2) of the edges and offsets (E, K) -> waypoints (E, K, 2): waypoint k at (k + 1) / (K + 1)
+    of the segment, moved perpendicular to it by offset times the length of the edge."""
+    k = offsets.shape[1]
+    t = torch.arange(1, k + 1, device=a.device, dtype=a.dtype) / (k + 1)
+    ab = b - a
+    normal = torch.stack((-ab[:, 1], ab[:, 0]), dim=1)  # perpendicular, as long as the edge
+    return a[:, None] + t[None, :, None] * ab[:, None] + offsets[..., None] * normal[:, None]
+
+
+def waypoint_offsets(a, b, waypoints):
+    """Inverse of place_waypoints: the offsets (E, K) of the waypoints (E, K, 2)."""
+    ab = b - a
+    normal = torch.stack((-ab[:, 1], ab[:, 0]), dim=1)
+    return ((waypoints - a[:, None]) * normal[:, None]).sum(-1) / (ab * ab).sum(-1, keepdim=True).clamp_min(1e-12)
+
+
+class WaypointHead(nn.Module):
+    """The two ends of an edge -> the offsets of its `count` waypoints, in [-BEND, BEND]. The model chooses
+    how many of them bend, and how much: an offset of 0 leaves the waypoint on the segment (no bend). The
+    last layer starts at 0: the edges start straight."""
+
+    def __init__(self, dim, count):
+        super().__init__()
+        self.mlp = nn.Sequential(nn.Linear(2 * dim, 2 * dim), nn.ReLU(), nn.Linear(2 * dim, count))
+        nn.init.zeros_(self.mlp[-1].weight)
+        nn.init.zeros_(self.mlp[-1].bias)
+
+    def forward(self, h, positions, edge_index):
+        u, v = edge_index
+        offsets = BEND * torch.tanh(self.mlp(torch.cat((h[u], h[v]), dim=1)))
+        return place_waypoints(positions[u], positions[v], offsets)
+# ---------- fin modif ------------
+
+
 class LayoutModel(nn.Module):
     """encoder MLP -> rounds of [convs on the graph edges, then one conv on the kNN graph of the current
     drawing] -> last convs -> soft-argmax head."""
 
+    # ---------- modif ------------
+    # def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
+    #              convs_per_iteration=2, mlp_depth=2, hidden_factor=4):
     def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
-                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4):
+                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, waypoints=0):
+        """waypoints: waypoints per edge (curved edges), 0 for straight edges."""
+    # ---------- fin modif ------------
         super().__init__()
         # the arguments, saved in the checkpoints to rebuild the model (infer.load_model)
+        # ---------- modif ------------
+        # self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
+        #                    temperature=temperature, iterations=iterations, knn_k=knn_k,
+        #                    convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor)
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
                            temperature=temperature, iterations=iterations, knn_k=knn_k,
-                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor)
+                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor,
+                           waypoints=waypoints)
+        # ---------- fin modif ------------
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
         wide = hidden_factor * hidden
         # ---------- modif ------------
@@ -125,6 +178,7 @@ class LayoutModel(nn.Module):
         # ---------- modif ------------
         # self.head = SoftArgmaxHead(hidden, width, height, margin, temperature)
         self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
+        self.waypoint_head = WaypointHead(hidden, waypoints) if waypoints > 0 else None
         # ---------- fin modif ------------
 
     # ---------- modif ------------
@@ -156,5 +210,12 @@ class LayoutModel(nn.Module):
             x = conv(x, edge_index)
         # ---------- modif ------------
         # return Layout(self.head(x), self.width, self.height)
-        return Layout(self.head(x, width, height), width, height)
+        positions = self.head(x, width, height)
+        if self.waypoint_head is None:
+            return Layout(positions, width, height)
+        # graph.edge_index (not the undirected one): the metrics read the waypoints in this order
+        waypoints = self.waypoint_head(x, positions, graph.edge_index)
+        m = self.head.margin
+        waypoints = torch.stack((waypoints[..., 0].clamp(m, width - m), waypoints[..., 1].clamp(m, height - m)), dim=-1)
+        return Layout(positions, width, height, waypoints)
         # ---------- fin modif ------------

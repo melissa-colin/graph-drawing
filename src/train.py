@@ -119,17 +119,28 @@ def train(model, graphs, val_graphs, weights, epochs, lr, batch_size, patience):
     model.load_state_dict(best_state)
 
 
-def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, data_dir=Path("data/rome")):
-    """Train (from scratch, or from init_path to fine-tune) and save the model with its loss weights."""
+# ---------- modif ------------
+# def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, data_dir=Path("data/rome")):
+#     """Train (from scratch, or from init_path to fine-tune) and save the model with its loss weights."""
+def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, data_dir=Path("data/rome"), waypoints=0):
+    """Train (from scratch, or from init_path to fine-tune) and save the model with its loss weights.
+    waypoints: waypoints per edge (curved edges), added to the model of init_path if it has none."""
+# ---------- fin modif ------------
     train_files, val_files, _ = split_dataset(data_dir)
     graphs = load_dataset(data_dir)
     train_graphs, val_graphs = [graphs[p.stem] for p in train_files], [graphs[p.stem] for p in val_files]
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if init_path is None:
-        model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500).to(device)
+        # ---------- modif ------------
+        # model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500).to(device)
+        model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500, waypoints=waypoints).to(device)
+        # ---------- fin modif ------------
     else:
         from infer import load_model
-        model = load_model(init_path).to(device).train()
+        # ---------- modif ------------
+        # model = load_model(init_path).to(device).train()
+        model = load_model(init_path, waypoints or None).to(device).train()
+        # ---------- fin modif ------------
     train(model, train_graphs, val_graphs, weights, epochs, lr, batch_size, patience)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()}, "config": model.config,
