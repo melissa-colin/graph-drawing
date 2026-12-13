@@ -36,3 +36,4 @@ runs/
 # Benchmark: third-party baselines (benchmark/setup_baselines.sh) and outputs
 benchmark/ext/
 benchmark/out/
+outputs/
