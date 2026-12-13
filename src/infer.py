@@ -9,7 +9,11 @@ from data.output import Layout, save_png, save_positions
 from loss import Loss
 from model import LayoutModel
 from refine import ROUNDS, STEPS, draw
+from router_net import guided_route, load_router_net
+from routing import route
 from train import REFINE_WEIGHTS
+
+ROUTER_NET = Path("runs/waypoints/router_net.pt")  # default network of --route network
 
 
 def load_model(model_path: Path, **overrides) -> LayoutModel:
@@ -44,12 +48,22 @@ def load_model(model_path: Path, **overrides) -> LayoutModel:
     return model
 
 
-def infer(model_path: Path, graphml_path: Path, rounds: int = ROUNDS, steps: int = STEPS) -> tuple[Layout, GraphInput]:
+def infer(model_path: Path, graphml_path: Path, rounds: int = ROUNDS, steps: int = STEPS,
+          routing: str = "none", router_net: Path = ROUTER_NET) -> tuple[Layout, GraphInput]:
     """Draw a graph: the model with `rounds` rounds, then `steps` refinement steps on the positions with the
-    refinement loss of train.REFINE_WEIGHTS (see refine.py; steps = 0 for the model alone)."""
+    refinement loss of train.REFINE_WEIGHTS (see refine.py; steps = 0 for the model alone), then the routing
+    of the edges that cross others: "none", "full" (routing.route) or "network" (router_net.guided_route,
+    about 10 times faster, straight drawings only, network router_net)."""
     graph = load_graphml(graphml_path, node_size=4.0)
     model = load_model(model_path)
-    return draw(model, graph, Loss(weights=REFINE_WEIGHTS), rounds, steps), graph
+    layout = draw(model, graph, Loss(weights=REFINE_WEIGHTS), rounds, steps)
+    if routing == "full":
+        layout = route(layout, graph)
+    elif routing == "network":
+        layout = guided_route(layout, graph, load_router_net(router_net))
+    elif routing != "none":
+        raise ValueError(f"routing must be 'none', 'full' or 'network', got {routing!r}")
+    return layout, graph
 
 
 if __name__ == "__main__":
@@ -61,9 +75,13 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=STEPS, help="refinement steps on the positions and waypoints (0: model only)")
     parser.add_argument("--corner-radius", type=float, default=6.0,
                         help="rounding of the corners at the waypoints, in pixels (0: sharp corners)")
+    parser.add_argument("--route", choices=("none", "full", "network"), default="none",
+                        help="reroute the edges that cross others: full search (routing.py, slow) or search "
+                             "guided by the routing network (router_net.py, straight drawings only)")
+    parser.add_argument("--router-net", type=Path, default=ROUTER_NET, help="network of --route network")
     args = parser.parse_args()
 
-    layout, graph = infer(args.model_path, args.graphml_path, args.rounds, args.steps)
+    layout, graph = infer(args.model_path, args.graphml_path, args.rounds, args.steps, args.route, args.router_net)
     layout = replace(layout, corner_radius=args.corner_radius)
     save_png(layout, graph, args.out_png, edge_mode="rounded")
     save_positions(layout, graph, args.out_png.with_suffix(".json"))

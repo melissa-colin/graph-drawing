@@ -8,17 +8,21 @@ grid of waypoint positions (fraction along the edge x offset along its normal) i
 the fewest crossings is kept, if it has strictly fewer than the current route and stays readable:
 - at least NODE_CLEAR px from every node the edge does not touch (node radius 4 + margin of the
   edge_node_overlaps coverage: at 4.5 px the detours raised that metric);
-- at least EDGE_CLEAR px from every edge it neither crosses nor shares a node with (no running along an edge);
+- at least EDGE_CLEAR px from every edge it neither crosses nor shares a node with (no running along an edge;
+  crossing either segment of a bent edge counts as crossing that edge);
 - its waypoint at least WAYPOINT_CLEAR px from every other edge, shared nodes included;
 - at most MAX_STRETCH times the straight length, an angle of at least MIN_ANGLE degrees at the waypoint
   (no hairpin), and the waypoint inside the frame.
 Ties: the shortest route. PASSES passes over the edges (a detour can free another edge).
 
-Validation (531 graphs, model.pt + refinement, straight edges): crossings -8.8 %, edge overlaps -5.9 %,
-edges over nodes -6.6 %, edges close to nodes -5.7 %; stress, angles and node overlaps unchanged;
-3.1 % of the edges rerouted; about 0.8 s per graph on an Apple M2 CPU.
+Validation (531 graphs, model.pt + refinement, straight edges): crossings -9.9 %, edge overlaps -7.2 %,
+edges over nodes -8.9 %, edges close to nodes -6.4 %; stress, angles and node overlaps unchanged;
+3.5 % of the edges rerouted; about 0.5 s per graph on an Apple M2 CPU.
 
 One waypoint per edge only: a straight layout gets one (in the middle, unchanged unless rerouted).
+
+Guided search (router_net.py): `todo` limits the search to some edges and `side` to one side of each
+(+1: offsets along the normal (-dy, dx), -1: the other side), PASSES can be lowered with `passes`.
 """
 import torch
 
@@ -52,8 +56,9 @@ def _distance(a, b, p):
     return (p - (a + t[..., None] * ab)).norm(dim=-1)
 
 
-def _route_graph(pos, u, v, waypoints, width, height, margin):
-    """Reroute the edges (u, v) of one graph: pos (N, 2), waypoints (E, 2), changed in place."""
+def _route_graph(pos, u, v, waypoints, width, height, margin, todo=None, side=None, passes=PASSES):
+    """Reroute the edges (u, v) of one graph: pos (N, 2), waypoints (E, 2), changed in place.
+    todo: (E,) bool, edges to search (None: all); side: (E,) +1 / -1, side of the offsets (None: both)."""
     E = u.numel()
     if E < 2:
         return waypoints
@@ -66,9 +71,10 @@ def _route_graph(pos, u, v, waypoints, width, height, margin):
     min_cos = torch.cos(torch.deg2rad(torch.tensor(MIN_ANGLE))).item()
     edges = torch.arange(E, device=pos.device)
 
-    for _ in range(PASSES):
+    candidates = todo.nonzero(as_tuple=True)[0].tolist() if todo is not None else range(E)
+    for _ in range(passes):
         changed = False
-        for e in range(E):
+        for e in candidates:
             others = edges != e
             # the 2 segments of every other edge: source -> waypoint, then waypoint -> target
             A = torch.cat((pos[u[others]], waypoints[others]))
@@ -80,7 +86,8 @@ def _route_graph(pos, u, v, waypoints, width, height, margin):
             if length[e] < 1e-6:
                 continue
 
-            cand = torch.cat((current[None], s + t[:, None] * ab[e] + o[:, None] * normal[e]))  # (C, 2)
+            te, oe = (t, o) if side is None else (t[o * side[e] > 0], o[o * side[e] > 0])
+            cand = torch.cat((current[None], s + te[:, None] * ab[e] + oe[:, None] * normal[e]))  # (C, 2)
             first = _crosses(s, cand[:, None], A[None], B[None])        # (C, Y)
             second = _crosses(cand[:, None], g, A[None], B[None])
             n_cross = first.sum(1) + second.sum(1)
@@ -100,7 +107,11 @@ def _route_graph(pos, u, v, waypoints, width, height, margin):
             # neither crosses nor shares a node with (other segments touch a node only at their own end)
             start = torch.cat((u[others], torch.full_like(u[others], -1)))
             end = torch.cat((torch.full_like(v[others], -1), v[others]))
+            n = int(others.sum())
             for a, b, node, crossing in ((s, cand[:, None], u[e], first), (cand[:, None], g, v[e], second)):
+                # crossing either segment of an edge = crossing that edge: a route crossing an edge next to
+                # its waypoint passes close to its other segment, which must not count as running along it
+                crossing = (crossing[:, :n] | crossing[:, n:]).repeat(1, 2)
                 shares = (start == node) | (end == node)
                 gap = torch.minimum(torch.minimum(_distance(a, b, A[None]), _distance(a, b, B[None])),
                                     torch.minimum(_distance(A[None], B[None], a), _distance(A[None], B[None], b)))
@@ -118,11 +129,13 @@ def _route_graph(pos, u, v, waypoints, width, height, margin):
 
 
 @torch.no_grad()
-def route(layout: Layout, graph, margin: float = 4.0) -> Layout:
+def route(layout: Layout, graph, margin: float = 4.0, todo: torch.Tensor | None = None,
+          side: torch.Tensor | None = None, passes: int = PASSES) -> Layout:
     """Layout with one waypoint per edge (E, 1, 2), rerouted to remove crossings (see the module docstring).
 
     layout: straight (waypoints None: one waypoint is added in the middle of each edge) or with one waypoint
-    per edge. graph can be a PyG batch: each graph is routed on its own."""
+    per edge. graph can be a PyG batch: each graph is routed on its own.
+    todo (E,) bool, side (E,) +1 / -1, passes: guided search (see the module docstring), all edges by default."""
     pos = layout.positions.detach()
     u, v = graph.edge_index.to(pos.device)
     if layout.waypoints is None:
@@ -134,7 +147,7 @@ def route(layout: Layout, graph, margin: float = 4.0) -> Layout:
 
     batch = getattr(graph, "batch", None)
     if batch is None:
-        _route_graph(pos, u, v, waypoints, layout.width, layout.height, margin)
+        _route_graph(pos, u, v, waypoints, layout.width, layout.height, margin, todo, side, passes)
     else:
         edge_graph = batch.to(pos.device)[u]
         for b in range(int(graph.num_graphs)):
@@ -144,6 +157,7 @@ def route(layout: Layout, graph, margin: float = 4.0) -> Layout:
             nodes = (batch.to(pos.device) == b).nonzero(as_tuple=True)[0]
             offset = int(nodes[0])  # PyG batches number the nodes of each graph contiguously
             local = waypoints[idx]
-            _route_graph(pos[nodes], u[idx] - offset, v[idx] - offset, local, layout.width, layout.height, margin)
+            _route_graph(pos[nodes], u[idx] - offset, v[idx] - offset, local, layout.width, layout.height, margin,
+                         None if todo is None else todo[idx], None if side is None else side[idx], passes)
             waypoints[idx] = local
     return Layout(layout.positions, layout.width, layout.height, waypoints[:, None], layout.corner_radius)
