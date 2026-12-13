@@ -46,10 +46,10 @@ La base Rome va dans `data/` (non versionnée).
 | Fichier | Contenu |
 |---|---|
 | `src/data.py` | Lecture des graphes GraphML, prétraitement (degré, vecteurs propres du Laplacien, distances), cache, découpage train / val / test de CoRe-GD et DeepGD, sorties PNG et JSON |
-| `src/model.py` | Le GNN récurrent (repris de CoRe-GD) et sa sortie soft-argmax en pixels |
-| `src/metrics.py` | Les métriques différentiables calculées en pixels et la loss |
-| `src/train.py` | L'entraînement en deux phases, avec les poids de la loss |
-| `src/infer.py` | Dessiner un graphe : le modèle puis l'affinage |
+| `src/model.py` | Le GNN récurrent (repris de CoRe-GD) et sa sortie soft-argmax en pixels, pour une image de n'importe quelle taille |
+| `src/metrics.py` | Les métriques différentiables calculées en pixels (chevauchements, croisements, angles, longueurs d'arête, multi-niveaux, alignement, diagonales, symétrie) et la loss |
+| `src/train.py` | L'entraînement en deux phases, sans stress, sur des tailles d'écran tirées au hasard |
+| `src/infer.py` | Dessiner un graphe à une taille donnée : le modèle, l'affinage, puis le dessin centré |
 | `src/raster.py` | Le rendu des PNG (aire exacte de chaque forme dans chaque pixel) |
 | `src/evaluation.py` | Les mesures de qualité de la littérature, (GD)² |
 | `src/carbon.py` | La mesure de l'énergie et du CO₂ |
@@ -59,8 +59,8 @@ La base Rome va dans `data/` (non versionnée).
 Tout se lance depuis la racine du dépôt, avec la base Rome dans `data/rome` :
 
 ```bash
-python src/train.py                                       # entraînement (~1 h sur une RTX 3060) -> runs/model.pt
-python src/infer.py runs/model.pt graphe.graphml dessin.png   # dessin.png et dessin.json
+python src/train.py                                       # entraînement (~2 h sur une RTX 6000 Ada) -> runs/model.pt
+python src/infer.py runs/model.pt graphe.graphml dessin.png --width 1920 --height 1080   # dessin.png et dessin.json
 bash benchmark/setup_baselines.sh                         # une fois : code de DeepGD et CoRe-GD
 python benchmark/compare.py runs/model.pt                 # tableaux et rendus dans benchmark/out/
 python -m pytest -q                                       # test du pipeline (CPU, sans les données)

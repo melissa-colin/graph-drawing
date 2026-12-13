@@ -9,7 +9,13 @@ product of their coverages.
 import math
 
 import torch
+# ---------- modif ------------
+from torch_geometric.data import Data
+# ---------- fin modif ------------
 from torch_geometric.utils import to_undirected
+# ---------- modif ------------
+from data import Layout
+# ---------- fin modif ------------
 
 SOFTNESS = 0.5  # width of the soft border of the shapes, in pixels
 MARGIN = SOFTNESS * math.log(99)  # beyond this distance outside a shape, its coverage is below 1 %
@@ -282,9 +288,210 @@ def edge_angles(layout, graph):
     return (per_graph(per_node, node_graph_index, num_graphs, "sum") / count.clamp_min(1)).mean()
 
 
+# ---------- modif ------------
+# ---------------------------------------------------------------------------------------------- screen only
+# Metrics defined on the screen only, without the graph distances, to replace the stress. The structure
+# comes from forces as in Fruchterman and Reingold ("Graph drawing by force-directed placement", Software:
+# Practice and Experience 1991): edges of an ideal length taken from the area of the image (attraction), and
+# nodes kept apart (repulsion). The ideal length is sqrt(area / number of nodes), their constant k with C = 1:
+# with every node that far from the others, the drawing covers the image.
+
+def ideal_length(layout, graph, node_graph_index, num_graphs, like):
+    """Ideal edge length of each graph, in pixels: sqrt(free area of the image / number of nodes)."""
+    radius = per_graph(graph.node_size.to(device=like.device, dtype=like.dtype), node_graph_index, num_graphs, "amax")
+    nodes = per_graph(torch.ones_like(node_graph_index, dtype=like.dtype), node_graph_index, num_graphs, "sum")
+    return torch.sqrt((layout.width - 2 * radius) * (layout.height - 2 * radius) / nodes)
+
+
+def edge_lengths(layout, graph):
+    """Mean over the edges of (length / ideal length - 1)^2 (attraction, and uniform edge lengths)."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    u, v = graph.edge_index.to(pos.device)
+    edge_graph = node_graph_index[u]
+    ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
+    per_edge = ((pos[u] - pos[v]).norm(dim=1) / ell[edge_graph] - 1) ** 2
+    count = per_graph(torch.ones_like(per_edge), edge_graph, num_graphs, "sum")
+    return (per_graph(per_edge, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
+
+
+def node_spacing(layout, graph):
+    """Pairs of nodes closer than the ideal length: sum of (1 - distance / ideal length)^2, per node
+    (repulsion; at short range only, so it does not push the drawing out of the image)."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
+    i, j = torch.triu(node_graph_index[:, None] == node_graph_index[None, :], diagonal=1).nonzero(as_tuple=True)
+    g = node_graph_index[i]
+    close = torch.relu(1 - (pos[i] - pos[j]).norm(dim=1) / ell[g]) ** 2
+    nodes = per_graph(torch.ones_like(pos[:, 0]), node_graph_index, num_graphs, "sum")
+    return (per_graph(close, g, num_graphs, "sum") / nodes).mean()
+
+
+def space_usage(layout, graph):
+    """Our metric: unused part of the width and of the height of the image, squared, summed (0 when the
+    drawing goes from side to side both ways)."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    radius = per_graph(graph.node_size.to(device=pos.device, dtype=pos.dtype), node_graph_index, num_graphs, "amax")
+    total = pos.new_zeros(())
+    for k, size in ((0, layout.width), (1, layout.height)):
+        span = per_graph(pos[:, k], node_graph_index, num_graphs, "amax") - per_graph(pos[:, k], node_graph_index, num_graphs, "amin")
+        total = total + (torch.relu(1 - span / (size - 2 * radius)) ** 2).mean()
+    return total
+
+
+def crossing_angles(layout, graph):
+    """For each pair of crossing edges, cos^2 of their angle: 0 at a right angle, 1 when they are almost
+    parallel. Larger crossing angles make graphs easier to read (Huang, Eades and Hong, Journal of Visual
+    Languages and Computing 2014)."""
+    pos = layout.positions
+    u, v, i, j = _crossing_pairs(pos, graph)
+    a, b = pos[v[i]] - pos[u[i]], pos[v[j]] - pos[u[j]]
+    cos = (a * b).sum(dim=1) / (a.norm(dim=1) * b.norm(dim=1)).clamp_min(1e-9)
+    return (cos ** 2).sum() / node_graph(graph, pos.device)[1]
+
+
+# ---------------------------------------------------------------------------------------------- shapes
+# Simple geometric shapes when they are possible: humans align the nodes and draw edges horizontal,
+# vertical or diagonal when they draw graphs by hand (van Ham and Rogowitz, IEEE TVCG 2008), and alignment, collinearity
+# and orthogonality make graphs easier to remember (Marriott et al., IEEE TVCG 2012). As soft constraints
+# in a force-directed layout, like Kieffer et al. ("Incremental Grid-like Layout Using Soft and Hard
+# Constraints", Graph Drawing 2013) and HOLA (Kieffer et al., IEEE TVCG 2016): they only pull what is
+# almost in place, the rest is left to the other metrics.
+
+def alignment(layout, graph, reach=8.0):
+    """Pairs of nodes almost on the same column (or row), less than reach pixels apart in x (or y):
+    sum of (gap / reach)^2, per node, x and y summed. Pairs further apart are left alone."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    i, j = torch.triu(node_graph_index[:, None] == node_graph_index[None, :], diagonal=1).nonzero(as_tuple=True)
+    g = node_graph_index[i]
+    nodes = per_graph(torch.ones_like(pos[:, 0]), node_graph_index, num_graphs, "sum")
+    total = pos.new_zeros(())
+    for k in (0, 1):
+        gap = (pos[i, k] - pos[j, k]).abs() / reach
+        total = total + (per_graph(gap ** 2 * (gap.detach() < 1), g, num_graphs, "sum") / nodes).mean()
+    return total
+
+
+def octilinear(layout, graph):
+    """Mean over the edges of sin^2(4 theta): 0 for edges at 0, 45 or 90 degrees (as on a metro map),
+    1 half-way between."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    u, v = graph.edge_index.to(pos.device)
+    d = pos[v] - pos[u]
+    square = (d ** 2).sum(dim=1).clamp_min(1e-9)
+    sin2 = 2 * d[:, 0] * d[:, 1] / square  # sin(2 theta)
+    sin4 = 2 * sin2 * (d[:, 0] ** 2 - d[:, 1] ** 2) / square  # sin(4 theta) = 2 sin(2 theta) cos(2 theta)
+    edge_graph = node_graph_index[u]
+    count = per_graph(torch.ones_like(sin4), edge_graph, num_graphs, "sum")
+    return (per_graph(sin4 ** 2, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
+
+
+# ---------------------------------------------------------------------------------------------- symmetry
+
+def symmetry(layout, graph, axes=4):
+    """Mirror symmetry: each node reflected about an axis through the center of the drawing should land on
+    a node. Mean over the nodes of min_j |R(p_i) - p_j|^2 / l^2, for the best of `axes` axes (0, 45, 90,
+    135 degrees). A simple version of the symmetry measure of Welch and Kobourov ("Measuring Symmetry in
+    Drawings of Graphs", Computer Graphics Forum 2017), which also matches the edges."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
+    nodes = per_graph(torch.ones_like(pos[:, 0]), node_graph_index, num_graphs, "sum")
+    middle = torch.stack([per_graph(pos[:, k], node_graph_index, num_graphs, "sum") / nodes for k in (0, 1)], dim=1)
+    rel = pos - middle[node_graph_index]
+    other_graph = node_graph_index[:, None] != node_graph_index[None, :]
+    best = None
+    for k in range(axes):
+        t = 2 * math.pi * k / (2 * axes)  # reflection about the axis of angle t: matrix of angle 2t
+        c, s_ = math.cos(2 * t), math.sin(2 * t)
+        mirror = torch.stack((c * rel[:, 0] + s_ * rel[:, 1], s_ * rel[:, 0] - c * rel[:, 1]), dim=1)
+        d = torch.cdist(mirror, rel).masked_fill(other_graph, float("inf")).min(dim=1).values
+        value = per_graph((d / ell[node_graph_index]) ** 2, node_graph_index, num_graphs, "sum") / nodes
+        best = value if best is None else torch.minimum(best, value)
+    return best.mean()
+
+
+# ---------------------------------------------------------------------------------------------- without stress: global structure
+
+def _matching(u, v, n):
+    """One level of coarsening: edges taken in random order, both ends merged when neither is merged yet
+    (greedy matching). Returns the cluster of each node (N,) and the number of clusters."""
+    cluster = torch.full((n,), -1, dtype=torch.long)
+    next_id = 0
+    for e in torch.randperm(u.numel()).tolist():
+        a, b = int(u[e]), int(v[e])
+        if a != b and cluster[a] < 0 and cluster[b] < 0:
+            cluster[a] = cluster[b] = next_id
+            next_id += 1
+    alone = cluster < 0
+    cluster[alone] = torch.arange(next_id, next_id + int(alone.sum()))
+    return cluster, next_id + int(alone.sum())
+
+
+def multilevel(layout, graph, levels=4):
+    """The screen forces (edge_lengths, node_spacing) on coarser and coarser versions of the graph: nodes
+    merged two by two along edges, a cluster is drawn at the mean of its nodes, and its ideal length grows
+    as there are fewer clusters. Gives the drawing its global shape without graph distances, the idea of
+    multilevel force-directed layouts (coarsen, place the coarse graph, then refine)."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    u, v = graph.edge_index.cpu()
+    cluster_of = torch.arange(pos.shape[0])
+    total = pos.new_zeros(())
+    for _ in range(levels):
+        with torch.no_grad():
+            step, count = _matching(u, v, int(cluster_of.max()) + 1)
+            cluster_of = step[cluster_of]
+            u, v = step[u], step[v]
+            keep = u != v
+            u, v = u[keep], v[keep]
+        index = cluster_of.to(pos.device)
+        size = torch.zeros(count, device=pos.device).index_add_(0, index, torch.ones_like(pos[:, 0]))
+        centers = torch.zeros(count, 2, device=pos.device, dtype=pos.dtype).index_add_(0, index, pos) / size[:, None]
+        cluster_graph = torch.zeros(count, dtype=torch.long, device=pos.device).index_put_((index,), node_graph_index)
+        coarse = Layout(centers, layout.width, layout.height)
+        coarse_graph = Data(edge_index=torch.stack((u, v)).to(pos.device), batch=cluster_graph, num_graphs=num_graphs,
+                            node_size=graph.node_size.to(pos.device).max().expand(count))
+        total = total + edge_lengths(coarse, coarse_graph) + node_spacing(coarse, coarse_graph)
+    return total / levels
+
+
+def near_crossings(layout, graph):
+    """Pairs of edges (no common node) closer than a margin m = l / 4, l the ideal edge length: sum of
+    (1 - d / m)^2, d the distance between the two segments, negative when they cross (minus the smallest
+    move that uncrosses them). Unlike edge_crossings, it acts before the edges cross, and keeps edges
+    apart, so a tangle can be undone a little at a time."""
+    pos = layout.positions
+    node_graph_index, num_graphs = node_graph(graph, pos.device)
+    u, v = graph.edge_index.to(pos.device)
+    edge_graph = node_graph_index[u]
+    m = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph] / 4
+    with torch.no_grad():
+        lo, hi = torch.minimum(pos[u], pos[v]) - m[:, None], torch.maximum(pos[u], pos[v]) + m[:, None]
+        boxes = (lo[:, None, :] <= hi[None, :, :]).all(-1) & (lo[None, :, :] <= hi[:, None, :]).all(-1)
+        i, j = torch.triu((edge_graph[:, None] == edge_graph[None, :]) & ~_share_node(u, v) & boxes, diagonal=1).nonzero(as_tuple=True)
+    a, b, c, d = pos[u[i]], pos[v[i]], pos[u[j]], pos[v[j]]
+    sides = torch.stack((_side(a, b, c), _side(a, b, d), _side(c, d, a), _side(c, d, b)))
+    crossing = (sides[0] * sides[1] < 0) & (sides[2] * sides[3] < 0)
+    apart = torch.stack((_point_segment_distance(c, a, b), _point_segment_distance(d, a, b),
+                         _point_segment_distance(a, c, d), _point_segment_distance(b, c, d))).min(dim=0).values
+    dist = torch.where(crossing, -sides.abs().min(dim=0).values, apart)
+    return (torch.relu(1 - dist / m[i]) ** 2).sum() / num_graphs
+
+
+# METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": node_overlaps,
+#            "edge_overlaps": edge_overlaps, "edge_angles": edge_angles, "edge_crossings": edge_crossings,
+#            "edge_node_overlaps": edge_node_overlaps}
 METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": node_overlaps,
            "edge_overlaps": edge_overlaps, "edge_angles": edge_angles, "edge_crossings": edge_crossings,
-           "edge_node_overlaps": edge_node_overlaps}
+           "edge_node_overlaps": edge_node_overlaps, "edge_lengths": edge_lengths, "node_spacing": node_spacing,
+           "space_usage": space_usage, "crossing_angles": crossing_angles, "multilevel": multilevel,
+           "near_crossings": near_crossings, "alignment": alignment, "octilinear": octilinear, "symmetry": symmetry}
+# ---------- fin modif ------------
 
 
 def loss(layout, graph, weights):

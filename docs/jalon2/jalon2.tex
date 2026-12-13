@@ -49,9 +49,8 @@
 \setlength{\itemsep}{6pt}
 \item Contexte : le sujet, un rapide état de l'art
 \item Données et prétraitement
-\item Méthode : l'idée, l'architecture, la loss
-\item Résultats : comparaison et ablation
-\item Optimisation : la tête séparable
+\item Méthode : l'idée, l'architecture, une sortie pour tout écran, une loss sans stress
+\item Résultats : comparaison, tailles d'écran, formes, ablation
 \item Pour la suite
 \end{enumerate}
 \end{frame}
@@ -125,7 +124,7 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 \setlength{\itemsep}{2pt}
 \item \textbf{Degré} et \textbf{vecteurs propres du Laplacien} : la structure du graphe, autour du nœud et à grande échelle ; une première idée de « qui est loin de qui ».
 \item \textbf{Bruit} : sépare les nœuds symétriques, que le reste ne distingue pas.
-\item \textbf{Distances dans le graphe} : pas données au modèle, seulement à la loss (stress).
+\item \textbf{Distances dans le graphe} : ni au modèle ni à la loss ; seulement pour l'évaluation (stress du benchmark).
 \end{itemize}
 \end{minipage}
 \end{frame}
@@ -137,14 +136,13 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 \begin{frame}[c]{Notre idée : un réseau qui place les nœuds directement en pixels}
 \centering
 \begin{tikzpicture}[node distance=0.32cm]
-  \node[carte] (g) {\textbf{Graphe}\\\scriptsize nœuds, arêtes, tailles};
+  \node[carte] (g) {\textbf{Graphe}\\\scriptsize + taille d'écran $(W, H)$};
   \node[carte,right=of g,minimum height=1.05cm] (pre) {\textbf{Prétraitement}};
   \node[carte,right=of pre,fill=bleuclair,draw=bleu] (gnn) {\textbf{Modèle}\\\scriptsize GNN};
   \node[carte,right=of gnn] (pos) {\textbf{Positions}\\\scriptsize $(N,2)$ en pixels};
-  \node[carte,right=of pos,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize métriques visuelles};
+  \node[carte,right=of pos,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize 100\,\% écran};
   \draw[fleche] (g) -- (pre);
   \draw[fleche] (pre) -- (gnn);
-  \draw[fleche] (pre.north) -- ++(0,0.4) -| node[pos=0.25,above,font=\scriptsize]{distances dans le graphe, pour le stress} (cout.north);
   \draw[fleche] (gnn) -- (pos);
   \draw[fleche] (pos) -- (cout);
   \draw[-{Stealth[length=2.5mm]},thick,orange,dashed] (cout.south) -- ++(0,-0.55) -| node[pos=0.25,below,font=\scriptsize]{le gradient remonte jusqu'aux poids du modèle} (gnn.south);
@@ -161,7 +159,7 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
   \node[carte,right=0.55cm of enc] (mp) {\textbf{Messages}\\\scriptsize le long des arêtes};
   \node[carte,right=of mp] (br) {\textbf{Dessin provisoire}\\\scriptsize par la soft-argmax};
   \node[carte,right=of br] (knn) {\textbf{Messages}\\\scriptsize entre voisins\\[-2pt]\scriptsize dans le dessin};
-  \node[carte,right=0.55cm of knn,fill=bleuclair,draw=bleu] (sa) {\textbf{Soft-argmax}\\\scriptsize positions en pixels};
+  \node[carte,right=0.55cm of knn,fill=bleuclair,draw=bleu] (sa) {\textbf{Soft-argmax}\\\scriptsize positions en pixels\\[-2pt]\scriptsize pour l'écran $(W, H)$};
   \node[carte,right=0.55cm of sa,fill=orangeclair,draw=orange,dashed] (af) {\textbf{Affinage}\\\scriptsize optionnel :\\[-2pt]\scriptsize 25 pas d'Adam\\[-2pt]\scriptsize sur les positions};
   \node[draw=bleu,dashed,rounded corners=6pt,fit=(mp)(br)(knn),inner sep=7pt,label={[font=\scriptsize,bleu]above:répété environ 5 fois}] (boucle) {};
   \draw[fleche] (enc) -- (boucle);
@@ -248,8 +246,86 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Une tête soft-argmax séparable}
+\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & \textbf{Tête complète} & \textbf{Tête séparable} \\
+\midrule
+Scores par nœud & 250\,000 & \textbf{1\,000} \\
+Paramètres du modèle & 17\,M & \textbf{841\,k} \\
+Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
+Temps par graphe & 18 ms & \textbf{11 ms} \\
+Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable).}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Une sortie pour n'importe quelle taille d'écran}
+\small Avec un poids appris par colonne de pixels, la tête avait exactement 500 colonnes : la taille de l'image était figée dans les poids. Maintenant, le poids d'une colonne est \textbf{calculé à partir de sa position} :
+
+\vspace{0.35cm}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+  \node[carte,text width=1.8cm] (x) {colonne $k$\\\scriptsize à $x_k$ pixels};
+  \node[carte,text width=2.2cm,right=of x] (f) {sinus, cosinus\\\scriptsize de $x_k$ (16 fréquences)};
+  \node[carte,text width=1.5cm,right=of f] (mlp) {petit\\réseau};
+  \node[carte,text width=1cm,right=of mlp,draw=bleu,fill=bleuclair] (w) {$w_k$};
+  \node[carte,text width=1.6cm,right=of w] (sc) {score\\$h \cdot w_k$};
+  \draw[fleche] (x) -- (f); \draw[fleche] (f) -- (mlp); \draw[fleche] (mlp) -- (w); \draw[fleche] (w) -- (sc);
+\end{tikzpicture}
+
+\vspace{0.35cm}
+\raggedright
+\begin{itemize}
+\setlength{\itemsep}{3pt}
+\item Le softmax porte sur les \textbf{vraies colonnes} de l'image demandée (pareil pour les lignes) ; la position, moyenne de colonnes prises entre les marges, est \textbf{dans le cadre par construction}.
+\item Idées de LIIF (une image comme fonction des coordonnées, Chen et al. 2021) et des Fourier features (Tancik et al. 2020). Les coordonnées restent en pixels.
+\end{itemize}
+
+\scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch) ; 789\,k paramètres au lieu de 841\,k.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Un modèle qui sait pour quel écran il dessine}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\small
+\begin{itemize}
+\setlength{\itemsep}{8pt}
+\item $(W, H)$ est donnée en entrée à chaque nœud (comme SDXL, qui reçoit la taille de l'image).
+\item À l'entraînement, \textbf{une taille tirée au hasard par batch} parmi 14 écrans courants (comme FlexiViT et NaViT).
+\item Les nœuds gardent leur taille en pixels : sur un petit écran, le dessin doit être plus serré.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[x=0.0011cm,y=0.0011cm]
+  \foreach \w/\h in {3840/2160,2560/1440,1920/1080,1366/768,1280/720,1024/768,800/600,640/480,500/500,320/240,200/200,100/100} {
+    \draw[bleu,thick] (0,0) rectangle (\w,\h);
+  }
+  \draw[orange,thick] (4000,0) rectangle (4390,844);
+  \draw[orange,thick] (4500,0) rectangle (5580,1920);
+  \node[font=\tiny,anchor=south west] at (0,2160) {4K};
+  \node[font=\tiny,orange,anchor=south] at (5040,1920) {téléphones};
+\end{tikzpicture}
+
+\scriptsize\textcolor{gris}{Les 14 tailles, à l'échelle.}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{La loss : les métriques de la littérature}
-\small La loss est une somme pondérée de métriques différentiables : $\mathcal{L} = \sum_k w_k \, m_k$. Nous avons d'abord trié les métriques existantes.
+\small La loss est une somme pondérée de métriques différentiables : $\mathcal{L} = \sum_k w_k \, m_k$, \textbf{toutes calculées à l'écran}. Nous avons d'abord trié les métriques existantes.
 
 \vspace{0.4cm}
 \centering
@@ -257,54 +333,53 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   puce/.style={draw=trait,fill=white,rounded corners=3pt,minimum height=0.6cm,text width=6.1cm,align=left,inner sep=4pt},
 ]
   \node[font=\small\bfseries,bleu] at (0,3.75) {À conserver ou adapter};
-  \node[puce] at (0,3.1) {\footnotesize\textbf{Stress de Kamada-Kawai}\hfill\scriptsize\textcolor{gris}{distances}};
-  \node[puce] at (0,2.4) {\footnotesize\textbf{Aspect ratio}\hfill\scriptsize\textcolor{gris}{proche d'un carré}};
-  \node[puce] at (0,1.7) {\footnotesize\textbf{Angular resolution}\hfill\scriptsize\textcolor{gris}{pas d'angle trop petit}};
-  \node[puce] at (0,1.0) {\footnotesize\textbf{Edge crossings}\hfill\scriptsize\textcolor{gris}{moins de croisements}};
-  \node[font=\small\bfseries,gris] at (7.1,3.75) {Non essentiel pour nous};
-  \node[puce] at (7.1,3.1) {\footnotesize\textcolor{gris}{\textbf{Cluster overlap}}\hfill\scriptsize\textcolor{gris}{séparer les clusters}};
-  \node[puce] at (7.1,2.4) {\footnotesize\textcolor{gris}{\textbf{Neighborhood preservation}}\hfill\scriptsize\textcolor{gris}{voisins conservés}};
+  \node[puce] at (0,3.1) {\footnotesize\textbf{Ideal edge length}\hfill\scriptsize\textcolor{gris}{arêtes régulières}};
+  \node[puce] at (0,2.4) {\footnotesize\textbf{Angular resolution}\hfill\scriptsize\textcolor{gris}{pas d'angle trop petit}};
+  \node[puce] at (0,1.7) {\footnotesize\textbf{Edge crossings}\hfill\scriptsize\textcolor{gris}{moins de croisements}};
+  \node[puce] at (0,1.0) {\footnotesize\textbf{Crossing angle}\hfill\scriptsize\textcolor{gris}{croiser à angle droit}};
+  \node[font=\small\bfseries,gris] at (7.1,3.75) {Écarté};
+  \node[puce] at (7.1,3.1) {\footnotesize\textcolor{gris}{\textbf{Stress}}\hfill\scriptsize\textcolor{gris}{ne voit pas l'écran}};
+  \node[puce] at (7.1,2.4) {\footnotesize\textcolor{gris}{\textbf{Neighborhood preservation}}\hfill\scriptsize\textcolor{gris}{essayé : sans effet}};
+  \node[puce] at (7.1,1.7) {\footnotesize\textcolor{gris}{\textbf{Cluster overlap}}\hfill\scriptsize\textcolor{gris}{pas de clusters}};
   \draw[bleu,line width=1.2pt] (-3.35,0.65) -- (-3.35,3.45);
-  \draw[trait,line width=1.2pt] (3.75,2.05) -- (3.75,3.45);
+  \draw[trait,line width=1.2pt] (3.75,1.35) -- (3.75,3.45);
 \end{tikzpicture}
 
+\vspace{0.2cm}
+\scriptsize\textcolor{gris}{Le stress, que tout le monde optimise (DeepGD, CoRe-GD), juge les distances du graphe mais rien de l'écran : ni sa taille, ni son format, ni ce qui se chevauche.}
 \end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{La loss : les métriques choisies pour les nœuds}
 \begin{columns}[T]
-%--- Stress
+%--- Ideal length and spacing
 \begin{column}{0.32\textwidth}
 \centering
-\textbf{Stress en pixels}\\[4pt]
+\textbf{Longueur idéale, espacement}\\[4pt]
 \begin{tikzpicture}[scale=0.85,nd/.style={circle,fill=bleu,inner sep=1.6pt}]
-  \node[nd,label={[font=\scriptsize]left:$u$}] (u) at (0,0) {};
-  \node[nd] (a) at (0.7,1.1) {};
-  \node[nd] (b) at (1.7,1.25) {};
-  \node[nd,label={[font=\scriptsize]right:$v$}] (v) at (2.4,0.1) {};
-  \draw[gris,thick] (u) -- (a) -- (b) -- (v);
-  \draw[orange,thick,dashed] (u) -- (v);
-  \node[font=\scriptsize,orange] at (1.2,-0.4) {distance dessinée};
-  \node[font=\scriptsize,gris] at (1.2,1.65) {$d_G(u,v) = 3$ arêtes};
+  \draw[trait] (0,0) grid[step=0.6] (2.4,1.8);
+  \node[nd] (a) at (0.3,0.3) {}; \node[nd] (b) at (0.9,0.3) {};
+  \draw[gris,thick] (a) -- (b);
+  \draw[orange,<->] (0.3,0.12) -- node[below,font=\scriptsize] {$\ell$} (0.9,0.12);
+  \node[nd] (c) at (1.65,1.15) {};
+  \draw[orange,dashed] (1.65,1.15) circle (0.6);
 \end{tikzpicture}\\[4pt]
-\scriptsize $\displaystyle\sum_{u<v} \frac{(\|p_u - p_v\| - L\,d_{uv})^2}{(L\,d_{uv})^2}$\\[4pt]
-\textcolor{gris}{respecter la structure du graphe}
+\scriptsize $\ell = \sqrt{\text{aire de l'écran} / N}$\\[4pt]
+\textcolor{gris}{les arêtes visent $\ell$, les nœuds plus proches que $\ell$ se repoussent (Fruchterman-Reingold)}
 \end{column}
-%--- Scaled stress
+%--- Space usage
 \begin{column}{0.32\textwidth}
 \centering
-\textbf{Stress à l'échelle optimale}\\[4pt]
-\begin{tikzpicture}[scale=0.85,nd/.style={circle,fill=bleu,inner sep=1.4pt}]
-  \foreach \s/\x in {0.55/0, 1/1.35} {
-    \begin{scope}[shift={(\x,0.15)},scale=\s]
-      \node[nd] (p) at (0,0) {}; \node[nd] (q) at (1.2,0.1) {}; \node[nd] (r) at (0.5,1.3) {};
-      \draw[gris,thick] (p) -- (q) -- (r) -- (p);
-    \end{scope}}
-  \node[font=\small,orange] at (1.0,0.6) {$=$};
-  \node[font=\scriptsize,gris] at (1.2,-0.25) {même forme, même valeur};
+\textbf{Place utilisée}\\[4pt]
+\begin{tikzpicture}[scale=0.85]
+  \draw[gris,thick] (0,0) rectangle (2.8,1.8);
+  \draw[bleu,dashed] (0.5,0.3) rectangle (2.0,1.5);
+  \draw[-{Stealth[length=1.5mm]},orange,thick] (2.0,0.9) -- (2.7,0.9);
+  \draw[-{Stealth[length=1.5mm]},orange,thick] (0.5,0.9) -- (0.1,0.9);
+  \node[font=\scriptsize,gris] at (1.4,-0.25) {le dessin et l'écran};
 \end{tikzpicture}\\[4pt]
-\scriptsize $\displaystyle\min_{s}\ \sum_{u<v} \frac{(s\,\|p_u - p_v\| - d_{uv})^2}{d_{uv}^2}$\\[4pt]
-\textcolor{gris}{ne juge que la forme ; c'est la mesure du benchmark (fine-tuning)}
+\scriptsize largeur et hauteur de l'écran laissées vides\\[4pt]
+\textcolor{gris}{le dessin remplit l'écran, quel que soit son format}
 \end{column}
 %--- Node overlaps
 \begin{column}{0.32\textwidth}
@@ -375,8 +450,42 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{columns}
 
 \vspace{0.35cm}
-\centering\scriptsize\textcolor{gris}{Stress en pixels : une arête vaut $L$ pixels, avec $L$ choisi pour que le dessin idéal remplisse le cadre ; il fixe donc aussi la taille du dessin.}\\
-\scriptsize\textcolor{gris}{Essayé puis retiré : un terme « écran » ($2 - \Delta x / W - \Delta y / H$) pour remplir le cadre. Il étirait les dessins, et le stress en pixels remplit déjà le cadre.}
+\centering\scriptsize\textcolor{gris}{Avec $\ell = \sqrt{\text{aire}/N}$, chaque nœud a « sa case » : le dessin remplit l'écran. Le stress, lui, garde la forme du graphe et laissait 40\,\% d'un écran 16/9 vide.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{La loss : le multi-niveaux, pour la forme d'ensemble}
+\small Ces forces sont \textbf{locales} : un dessin replié peut être parfait localement, et rien ne le pousse à se déplier (38 croisements par graphe, contre 24 avec le stress). Il manquait une information globale.
+
+\vspace{0.3cm}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \begin{scope}
+    \foreach \i/\x/\y in {0/-0.4/0.9,1/0.4/0.9,2/0.9/0.4,3/0.9/-0.4,4/0.4/-0.9,5/-0.4/-0.9,6/-0.9/-0.4,7/-0.9/0.4} \node[nd] (a\i) at (\x,\y) {};
+    \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/0} \draw[nuit,thick] (a\i) -- (a\j);
+    \foreach \i/\j in {0/1,2/3,4/5,6/7} \draw[orange,thick] ($(a\i)!0.5!(a\j)$) circle (0.5);
+    \node[font=\small] at (0,-1.55) {8 nœuds};
+  \end{scope}
+  \draw[fleche] (1.6,0) -- (2.6,0) node[midway,above,font=\scriptsize] {regrouper};
+  \begin{scope}[xshift=3.8cm]
+    \foreach \i/\x/\y in {0/0/0.9,1/0.9/0,2/0/-0.9,3/-0.9/0} \node[nd,minimum size=10pt] (b\i) at (\x,\y) {};
+    \foreach \i/\j in {0/1,1/2,2/3,3/0} \draw[nuit,thick] (b\i) -- (b\j);
+    \draw[orange,thick] ($(b0)!0.5!(b1)$) circle (0.75);
+    \draw[orange,thick] ($(b2)!0.5!(b3)$) circle (0.75);
+    \node[font=\small] at (0,-1.55) {4 groupes};
+  \end{scope}
+  \draw[fleche] (5.1,0) -- (6.1,0) node[midway,above,font=\scriptsize] {regrouper};
+  \begin{scope}[xshift=7.3cm]
+    \node[nd,minimum size=14pt] (c0) at (0.5,0.5) {}; \node[nd,minimum size=14pt] (c1) at (-0.5,-0.5) {};
+    \draw[nuit,thick] (c0) -- (c1);
+    \node[font=\small] at (0,-1.55) {2 groupes};
+  \end{scope}
+  \node[carte,text width=3cm,anchor=west] at (8.9,0) {à chaque niveau :\\\textbf{les mêmes forces}};
+\end{tikzpicture}
+
+\vspace{0.3cm}
+\raggedright
+\small Les nœuds sont regroupés deux par deux le long des arêtes, 4 fois (100 $\to$ 50 $\to$ 25 $\to$ 12 $\to$ 6) ; un groupe est au centre de ses nœuds. Les niveaux grossiers donnent la forme d'ensemble, \textbf{sans aucune distance de graphe}.
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -445,7 +554,46 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{columns}
 
 \vspace{0.4cm}
-\centering\scriptsize\textcolor{gris}{Toutes en pixels, différentiables. Les poids sont donnés plus loin (« La loss finale : les coefficients »).}
+\centering\scriptsize\textcolor{gris}{En plus : les \textbf{croisements anticipés} (deux arêtes à moins de $\ell/4$ sont déjà pénalisées, pour démêler petit à petit) et les \textbf{angles de croisement} ($\cos^2$ de l'angle : croiser à angle droit se lit mieux, Huang et al. 2014).}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{La loss : des formes lisibles}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \node[nd] at (0,0) {}; \node[nd,fill=orange] at (1.5,0.18) {};
+  \draw[gris,dashed] (-0.3,0) -- (1.9,0);
+  \draw[-{Stealth[length=1.5mm]},orange,thick] (1.5,0.12) -- (1.5,0.02);
+\end{tikzpicture}\\[6pt]
+\textbf{Alignement}\\\scriptsize deux nœuds presque sur la même ligne (moins de 8\,px) y sont tirés
+\end{column}
+\begin{column}{0.31\textwidth}
+\centering
+\begin{tikzpicture}
+  \foreach \a in {0,45,90,135,180,225,270,315} \draw[bleu!60] (0,0) -- (\a:0.7);
+  \draw[orange,thick] (0,0) -- (35:0.75);
+  \fill[bleu] (0,0) circle (3pt);
+\end{tikzpicture}\\[6pt]
+\textbf{Diagonales à 45°}\\\scriptsize chaque arête tourne vers 0°, 45° ou 90°, comme un plan de métro
+\end{column}
+\begin{column}{0.31\textwidth}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \draw[orange,dashed] (0,-0.5) -- (0,0.75);
+  \node[nd] (l1) at (-0.6,0.4) {}; \node[nd] (r1) at (0.6,0.4) {};
+  \node[nd] (l2) at (-0.4,-0.3) {}; \node[nd] (r2) at (0.4,-0.3) {};
+  \draw[nuit,thick] (l1) -- (l2); \draw[nuit,thick] (r1) -- (r2); \draw[nuit,thick] (l2) -- (r2);
+\end{tikzpicture}\\[6pt]
+\textbf{Symétrie}\\\scriptsize le reflet de chaque nœud par un axe doit tomber sur un nœud
+\end{column}
+\end{columns}
+
+\vspace{0.5cm}
+\small Quand on dessine un graphe à la main, on aligne les nœuds et on trace droit (van Ham et Rogowitz 2008) ; alignement et symétrie aident à le mémoriser (Marriott et al. 2012). Termes \textbf{souples}, comme HOLA (Kieffer et al. 2016) : ils n'attirent que ce qui est presque en place.
+
+\scriptsize\textcolor{gris}{Essayés puis retirés : une grille (presque aucun effet), la densité et le voisinage (aucun effet).}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -455,15 +603,15 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \begin{tikzpicture}[node distance=0.5cm,etape/.style={carte,text width=4.2cm,minimum height=3.3cm,align=left}]
   \node[etape,fill=bleuclair,draw=bleu] (p1) {\textbf{1. Entraînement}\\[2pt]
     \scriptsize 30 epochs, lr $2\cdot10^{-4}$\\[4pt]
-    \footnotesize\textbf{Stress en pixels seul}\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : le stress donne la structure globale. Tout mélanger dès le départ échoue (stress $\times 3$, croisements $\times 2{,}4$).}};
+    \footnotesize\textbf{Longueur idéale, espacement, place utilisée, multi-niveaux}\\[4pt]
+    \scriptsize\textcolor{gris}{Pourquoi : la structure d'abord. Tout mélanger dès le départ échoue (60 croisements).}};
   \node[etape,right=of p1] (p2) {\textbf{2. Fine-tuning}\\[2pt]
     \scriptsize 8 epochs, lr $10^{-4}$\\[4pt]
-    \footnotesize\textbf{Stress en pixels + stress à l'échelle optimale + métriques écran} (3\,\% chacune)\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : corriger les défauts locaux sans casser la structure.}};
+    \footnotesize\textbf{+ chevauchements, croisements, angles, formes} (10\,\% chacun)\\[4pt]
+    \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
     \scriptsize par dessin, 25 pas d'Adam\\[4pt]
-    \footnotesize\textbf{Stress en pixels + métriques écran}\\[4pt]
+    \footnotesize\textbf{La loss du fine-tuning}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts de la taille d'un nœud, sans réentraîner.}};
   \draw[fleche] (p1) -- (p2); \draw[fleche] (p2) -- (p3);
 \end{tikzpicture}}
@@ -473,8 +621,8 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \footnotesize
 \begin{itemize}
 \setlength{\itemsep}{2pt}
-\item \textbf{Deux stress au fine-tuning} : avec le stress à l'échelle optimale seul, les dessins rétrécissaient de 24\,\% (rien ne fixe la taille, et un petit dessin a des défauts plus petits en pixels). Le stress en pixels fixe la taille.
-\item \textbf{Poids choisis sur la validation} : 3\,\% est le plus fort dosage qui coûte moins de 5\,\% de stress.
+\item \textbf{Aucune distance de graphe} : toute la loss est calculée sur le dessin, en pixels, pour la taille d'écran tirée.
+\item \textbf{Une taille d'écran au hasard par batch}, à toutes les étapes ; le dessin est ensuite centré dans l'image.
 \end{itemize}
 \end{minipage}
 \end{frame}
@@ -483,19 +631,24 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \begin{frame}{La loss finale : les coefficients}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{6pt}
-\renewcommand{\arraystretch}{0.95}
-\begin{tabular}{@{}lcccc@{}}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-\textbf{Terme} & \textbf{1. Entraînement} & \textbf{2. Fine-tuning} & \textbf{3. Affinage} & \textbf{Poids équilibré} \\
+\textbf{Terme} & \textbf{1. Entraînement} & \textbf{2. Fine-tuning et 3. affinage} & \textbf{Poids équilibré} \\
 \midrule
-Stress en pixels & 1 & 1 & 1 & -- \\
-Stress à l'échelle optimale & 0 & 1 & 0 & -- \\
-Nœuds superposés & 0 & 0,334 & 0,334 & 11,1 \\
-Arêtes superposées & 0 & 0,0518 & 0,0518 & 1,73 \\
-Angles entre arêtes & 0 & 10,6 & 10,6 & 353 \\
-Croisements & 0 & 0,0131 & 0,0131 & 0,437 \\
-Arête sur un nœud & 0 & 0,0646 & 0,0646 & 2,15 \\
+Longueur idéale, espacement, place utilisée & 1 & 1 & -- \\
+Multi-niveaux & 1 & 1 & -- \\
+Nœuds superposés & 0 & 0,00183 & 0,0183 \\
+Arêtes superposées & 0 & 0,000602 & 0,00602 \\
+Angles entre arêtes & 0 & 0,105 & 1,05 \\
+Croisements & 0 & 0,000063 & 0,00063 \\
+Croisements anticipés & 0 & 0,000332 & 0,00332 \\
+Angles de croisement & 0 & 0,00581 & 0,0581 \\
+Arête sur un nœud & 0 & 0,000717 & 0,00717 \\
+Alignement & 0 & 0,0578 & 0,578 \\
+Diagonales à 45° & 0 & 0,0957 & 0,957 \\
+Symétrie & 0 & 0,256 & 2,56 \\
 \bottomrule
 \end{tabular}
 
@@ -504,9 +657,8 @@ Arête sur un nœud & 0 & 0,0646 & 0,0646 & 2,15 \\
 \footnotesize
 \begin{itemize}
 \setlength{\itemsep}{1pt}
-\item \textbf{Poids équilibré} = 1 / valeur moyenne du terme après l'étape 1 : le terme pèse alors autant que le stress (DeepGD).
-\item \textbf{Coefficient = 3\,\% du poids équilibré} : chaque métrique écran pèse environ 3\,\% du stress. Les coefficients diffèrent seulement à cause des unités.
-\item \textbf{Pourquoi 3\,\%} : le plus fort dosage qui coûte moins de 5\,\% de stress (validation).
+\item \textbf{Poids équilibré} : le terme pèse autant que la loss de l'étape 1, en moyenne sur ses dessins (DeepGD).
+\item \textbf{Coefficient = 10\,\% du poids équilibré} : chaque terme pèse environ 10\,\% de la structure. Les coefficients diffèrent seulement à cause des unités.
 \end{itemize}
 \end{minipage}
 \end{frame}
@@ -515,7 +667,7 @@ Arête sur un nœud & 0 & 0,0646 & 0,0646 & 2,15 \\
 \section{Résultats}
 
 %---------------------------------------------------------------------
-\begin{frame}{Premiers résultats : les dessins, rendus en pixels}
+\begin{frame}{Résultats : les dessins, rendus en pixels}
 \centering
 \includegraphics[height=0.74\textheight]{resultats.png}
 
@@ -524,7 +676,7 @@ Arête sur un nœud & 0 & 0,0646 & 0,0646 & 2,15 \\
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Premiers résultats : qualité et coût}
+\begin{frame}{Résultats : qualité et coût}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -537,18 +689,18 @@ Arête sur un nœud & 0 & 0,0646 & 0,0646 & 2,15 \\
  & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
 \midrule
 Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-Notre modèle & 0,063 & 28,2 & \textbf{0\,\%} && 841\,k & 37 ms & 3 Mo \\
-Notre modèle + affinage & 0,062 & \textbf{27,8} & \textbf{0\,\%} && 841\,k & 265 ms & 3 Mo \\
+Notre modèle & 0,097 & 29,6 & \textbf{0\,\%} && 789\,k & 44 ms & 2 Mo \\
+Notre modèle + affinage & 0,097 & 29,3 & \textbf{0\,\%} && 789\,k & 621 ms & 2 Mo \\
 \midrule
 Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{35 ms} & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 36 ms & 6 Mo \\
-CoRe-GD & \textbf{0,059} & 28,9 & \textbf{0\,\%} && 930\,k & 58 ms & 2 Mo \\
+DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 38 ms & 6 Mo \\
+CoRe-GD & \textbf{0,059} & \textbf{29,0} & \textbf{0\,\%} && 930\,k & 61 ms & 2 Mo \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.2cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\small\textbf{Loss} : le stress seul (en pixels), puis un court fine-tuning avec en plus le stress à l'échelle optimale et les métriques écran, chacune à environ 3\,\% du stress.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\small\textbf{Sans stress dans la loss}, on fait autant de croisements que les méthodes qui l'optimisent. Notre stress est plus haut : c'est normal, on ne l'optimise plus. L'affinage est plus lent (multi-niveaux, plus de termes).};
 \end{tikzpicture}
 
 \vspace{0.1cm}
@@ -568,13 +720,13 @@ CoRe-GD & \textbf{0,059} & 28,9 & \textbf{0\,\%} && 930\,k & 58 ms & 2 Mo \\
  & \textbf{Longueurs} & \textbf{Voisinage} & \textbf{Angle de} & \textbf{Rapport} & \textbf{Résolution} & \textbf{Résolution} \\
  & \textbf{d'arêtes} $\downarrow$ & \textbf{préservé} $\uparrow$ & \textbf{croisement} $\downarrow$ & \textbf{d'aspect} $\uparrow$ & \textbf{angulaire} $\uparrow$ & \textbf{des sommets} $\uparrow$ \\
 \midrule
-Aléatoire & 0,467 & 0,047 & 0,942 & \textbf{0,875} & 0,015 & 0,017 \\
-Notre modèle & 0,187 & 0,427 & 0,555 & 0,751 & 0,192 & \textbf{0,052} \\
-Notre modèle + affinage & 0,185 & \textbf{0,437} & \textbf{0,522} & 0,759 & \textbf{0,268} & 0,048 \\
+Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
+Notre modèle & 0,196 & 0,336 & 0,520 & \textbf{0,897} & 0,216 & \textbf{0,089} \\
+Notre modèle + affinage & 0,196 & 0,323 & \textbf{0,485} & 0,896 & \textbf{0,239} & 0,079 \\
 \midrule
 Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
-DeepGD & 0,190 & 0,427 & 0,609 & 0,738 & 0,157 & 0,039 \\
-CoRe-GD & \textbf{0,163} & 0,428 & 0,556 & 0,746 & 0,216 & \textbf{0,052} \\
+DeepGD & 0,190 & 0,427 & 0,610 & 0,739 & 0,158 & 0,039 \\
+CoRe-GD & \textbf{0,164} & \textbf{0,428} & 0,560 & 0,746 & 0,218 & 0,052 \\
 \bottomrule
 \end{tabular}}
 
@@ -584,46 +736,85 @@ CoRe-GD & \textbf{0,163} & 0,428 & 0,556 & 0,746 & 0,216 & \textbf{0,052} \\
 \begin{itemize}
 \setlength{\itemsep}{2pt}
 \item Mesures de qualité de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD (Wang et al., 2021, 2023). Elles ignorent la taille du dessin : comparaison équitable.
-\item Avec l'affinage, \textbf{meilleurs sur 4 des 6} : voisinage, angle de croisement, rapport d'aspect (hors aléatoire), résolution angulaire.
-\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes, et un peu sur la résolution des sommets.
+\item \textbf{Meilleurs sur 4 des 6} : angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution angulaire, résolution des sommets (nœuds bien espacés).
+\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes et le voisinage préservé : la forme globale, que le stress donnait.
 \end{itemize}
 \end{minipage}
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Ablation : ce qu'apporte chaque étape}
+\begin{frame}{Résultats : un même modèle pour tous les écrans}
 \centering
-\footnotesize
-\setlength{\tabcolsep}{5pt}
-\resizebox{0.95\textwidth}{!}{%
-\begin{tabular}{@{}lcccccc@{}}
+\includegraphics[width=0.88\textwidth]{taille_variable.png}
+
+\vspace{0.2cm}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l c c c c c c@{}}
 \toprule
- & \textbf{Stress} & \textbf{Croise-} & \textbf{Nœuds} & \textbf{Arête sur} & \textbf{Angle} & \textbf{Temps} \\
- & $\downarrow$ & \textbf{ments} $\downarrow$ & \textbf{superposés} $\downarrow$ & \textbf{nœud} $\downarrow$ & \textbf{min.} $\uparrow$ & \textbf{/ graphe} \\
+& 100$\times$100 & 500$\times$500 & 1280$\times$720 & 1920$\times$1080 & 1080$\times$1920 & 4K \\
 \midrule
-1. Entraînement seul (stress) & 0,0621 & 30,9 & 0,026\,\% & 7,8 & 0,610 & 1 ms \\
-1 + 2. avec le fine-tuning & 0,0618 & 28,6 & 0,001\,\% & 4,9 & 0,627 & 2 ms \\
-\textbf{1 + 2 + 3. avec l'affinage} & \textbf{0,0609} & \textbf{28,2} & \textbf{0\,\%} & \textbf{0,04} & \textbf{0,651} & 17 ms \\
-\midrule
-\multicolumn{7}{@{}l}{\scriptsize\textcolor{gris}{Variantes écartées}} \\
-Tout mélangé dès le départ$^*$ & 0,210 & 72,0 & 0,20\,\% & & & \\
-Fine-tuning à 10\,\%, avec angles & 0,0685 & 27,98 & 0,008\,\% & 6,19 & 0,625 & \\
-Fine-tuning à 10\,\%, sans angles & 0,0692 & 29,77 & 0,011\,\% & 6,46 & 0,613 & \\
-Fine-tuning, stress à l'échelle seul & \multicolumn{6}{l}{dessins réduits : 344 px au lieu de 454 ($-24$\,\%)} \\
+croisements & 24,4 & 25,8 & 25,7 & 25,4 & 25,4 & 25,9 \\
+écran utilisé (largeur / hauteur) & 98 / 96\,\% & 95 / 95\,\% & 87 / 93\,\% & 88 / 98\,\% & 99 / 84\,\% & 78 / 96\,\% \\
 \bottomrule
 \end{tabular}}
 
-\vspace{0.3cm}
+\vspace{0.1cm}
+\scriptsize\textcolor{gris}{100 graphes de test par taille. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ablation : se passer du stress}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{Croisements} $\downarrow$ & \textbf{Largeur utilisée} $\uparrow$ & \textbf{Hauteur utilisée} $\uparrow$ \\
+\midrule
+Avec le stress & \textbf{23,0} & 58\,\% & 98\,\% \\
+\midrule
+Sans stress, forces écran seules & 39,5 & 91\,\% & 86\,\% \\
+\quad + croisements anticipés & 32,3 & 87\,\% & 86\,\% \\
+\quad + multi-niveaux & 26,0 & 89\,\% & 98\,\% \\
+\quad \textbf{+ les deux (modèle final)} & 25,4 & 88\,\% & 98\,\% \\
+\midrule
+\multicolumn{4}{@{}l}{\scriptsize\textcolor{gris}{Variante écartée}} \\
+Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.35cm}
 \begin{minipage}{0.94\textwidth}
 \footnotesize
 \begin{itemize}
 \setlength{\itemsep}{2pt}
-\item \textbf{Chaque étape améliore les cinq critères à la fois} : plus de compromis entre le stress et le reste.
-\item L'affinage est le deuxième axe du sujet (optimisation directe) : \textbf{quelques pas suffisent}.
+\item \textbf{Le stress laisse l'écran vide} en 16/9 : il garde la forme du graphe, qui ne s'étire pas.
+\item \textbf{Les forces écran seules replient les dessins} (+70\,\% de croisements) : elles sont locales.
+\item \textbf{Le multi-niveaux} ramène presque au niveau du stress, \textbf{sans aucune distance de graphe}, et remplit l'écran.
 \end{itemize}
 \end{minipage}
 
-\scriptsize\textcolor{gris}{Validation (531 graphes), modèle à 12 tours. RTX 3060, batchs de 64 graphes. $^*$ Sur le test (1\,000 graphes), toutes les métriques au poids équilibré.}
+\scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Résultats : les formes une par une}
+\centering
+\includegraphics[width=\textwidth]{formes.png}
+
+\vspace{0.3cm}
+\small
+\begin{tabular}{@{}l c@{}}
+\toprule
+100 graphes de test, $500\times500$ & sans $\to$ avec \\
+\midrule
+nœuds alignés & 32\,\% $\to$ \textbf{87\,\%} \\
+arêtes à 0°, 45° ou 90° & 14\,\% $\to$ \textbf{55\,\%} \\
+nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
+\bottomrule
+\end{tabular}
+\quad
+\textcolor{gris}{\scriptsize sans croisement en plus}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -638,74 +829,27 @@ Fine-tuning, stress à l'échelle seul & \multicolumn{6}{l}{dessins réduits : 3
 \setlength{\itemsep}{3pt}
 \item L'affinage ne déplace les nœuds que de \textbf{quelques pixels} : la forme ne change pas, d'où des planches de rendus presque identiques à l'échelle d'une slide.
 \item Mais il supprime les défauts de la taille d'un nœud : ici \textbf{16 défauts} (arêtes sur des nœuds, nœuds qui se touchent) \textbf{deviennent 0}.
-\item Sur le test : 5,0 arêtes sur des nœuds par graphe avant, 0,04 après.
 \end{itemize}
 \end{minipage}
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Essais : réduire l'écart de stress avec CoRe-GD}
-\centering
-\scriptsize
-\setlength{\tabcolsep}{5pt}
-\renewcommand{\arraystretch}{0.95}
-\begin{tabular}{@{}lccl@{}}
-\toprule
-\multicolumn{4}{@{}l}{\textbf{Chaîne complète} (entraînement, fine-tuning, affinage), moyenne sur 3 graines} \\
- & \textbf{Stress} $\downarrow$ & \textbf{Croisements} $\downarrow$ & \\
-\midrule
-Recette actuelle & 0,0608 & \textbf{28,6} & 0,0605 à 0,0612 \\
-+ mémoire de rejeu de CoRe-GD & \textbf{0,0606} & 28,9 & dans le bruit \\
-Config complète de CoRe-GD$^*$ (1 graine) & 0,0628 & 29,6 & moins bon \\
-\midrule
-\multicolumn{4}{@{}l}{\textbf{Entraînement seul}, 15 epochs} \\
- & \textbf{Stress} $\downarrow$ & & \\
-\midrule
-Recette actuelle (3 graines) & 0,0642 & & 0,0621 à 0,0670 \\
-+ balises de CoRe-GD (3 graines) & 0,0732 & & moins bon, instable \\
-+ moyenne glissante des poids (3 graines) & 0,0647 & & instable \\
-+ convolutions à 2 / 3 sauts (graine 0) & 0,0641 / 0,0696 & & moins bon \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.15cm}
-\begin{minipage}{0.94\textwidth}
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\item \textbf{Aucun essai ne bat la recette actuelle} : on garde le modèle.
-\item \textbf{Le hasard pèse lourd} : selon la graine, le stress varie de 8\,\% après 15 epochs, de 1\,\% sur la chaîne complète.
-\item L'écart ne vient pas de l'entraînement de CoRe-GD. Piste : notre sortie en pixels.
-\end{itemize}
-\end{minipage}
-
-\scriptsize\textcolor{gris}{Validation (531 graphes). $^*$ Batchs de 32, 200 epochs, 8 pas de rejeu par batch, balises, son scheduler.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\section{Optimisation}
-
-%---------------------------------------------------------------------
-\begin{frame}{Optimisation : une tête soft-argmax séparable}
-\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
-
-\vspace{0.3cm}
+\begin{frame}{Essais : ce qu'on a essayé et abandonné}
 \centering
 \footnotesize
-\begin{tabular}{@{}lcc@{}}
+\begin{tabular}{@{}p{5.2cm} p{7.4cm}@{}}
 \toprule
- & \textbf{Tête complète} & \textbf{Tête séparable} \\
+\textbf{Essai ou idée} & \textbf{Pourquoi on l'a abandonné} \\
 \midrule
-Scores par nœud & 250\,000 & \textbf{1\,000} \\
-Paramètres du modèle & 17\,M & \textbf{841\,k} \\
-Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
-Temps par graphe & 18 ms & \textbf{11 ms} \\
-Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
+Idée : sortie dans $[0, 1]$, puis étirée & revient à étirer un dessin carré : le modèle ne sait pas pour quel écran il dessine \\
+Stress qui remplit l'écran & un graphe rond ne s'étire pas : 58\,\% de la largeur en 16/9 \\
+Forces écran seules, sans multi-niveaux & dessins repliés, 39,5 croisements \\
+Tout entraîner d'un coup, sans phases & 60 croisements \\
+Grille, densité, voisinage & presque aucun effet \\
+Recettes de CoRe-GD (rejeu, balises) & dans le bruit, ou moins bon \\
+Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
 \bottomrule
 \end{tabular}
-
-\vspace{0.3cm}
-\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable).}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -736,7 +880,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \fait Recettes de CoRe-GD : sans gain
 \encours Comprendre l'écart de stress restant
 \afaire Longueurs d'arêtes plus uniformes
-\afaire Déplier les dessins repliés
+\fait Se passer du stress : le multi-niveaux
 \encours Marge de 6 px entre nœuds et arêtes
 \afaire Accélérer l'affinage d'un graphe seul
 \afaire Un modèle attentif aux arêtes
@@ -755,7 +899,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \setlength{\itemsep}{0pt}
 \afaire Arêtes courbes, qui contournent les nœuds
 \afaire Des couleurs pour les nœuds et les arêtes
-\afaire Une taille d'image variable
+\fait Une taille d'image variable
 \afaire Nœuds de tailles variées, étiquettes de texte
 \end{itemize}
 
@@ -772,7 +916,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \begin{itemize}
 \setlength{\itemsep}{0pt}
 \afaire Démonstration
-\afaire Code nettoyé et documenté
+\fait Code nettoyé et documenté
 \end{itemize}
 
 
@@ -784,30 +928,6 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 
 \end{frame}
 
-
-%---------------------------------------------------------------------
-\begin{frame}{Suite : une taille d'image variable}
-\small Aujourd'hui, la taille de l'image est figée dans les poids : la tête a exactement $W \times H$ sorties.
-
-\vspace{0.3cm}
-\begin{columns}[T]
-\begin{column}{0.48\textwidth}
-\begin{block}{Grille normalisée}
-\small Le modèle dessine dans $[0,1]^2$, puis on convertit en pixels à la sortie :\\
-$x_{\text{px}} = m + x \cdot (W - 2m)$.\\
-La taille de l'image devient une entrée, plus un hyperparamètre.
-\end{block}
-\end{column}
-\begin{column}{0.48\textwidth}
-\begin{block}{Dire au modèle pour quelle image il dessine}
-\small Lui donner le rapport $W/H$ et la taille des nœuds rapportée à l'image ($r/W$), et tirer des tailles d'image variées pendant l'entraînement.
-\end{block}
-\end{column}
-\end{columns}
-
-\vspace{0.3cm}
-\scriptsize\textcolor{gris}{Option plus ambitieuse : un réseau qui donne un score pour n'importe quel point $(x, y)$, évalué sur la grille voulue. Plus souple, mais il faut un calcul par nœud et par pixel.}
-\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Suite : rendre le modèle attentif aux arêtes}

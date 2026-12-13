@@ -5,6 +5,9 @@ get_mlp, GRUEdgeConv and the rewiring loop. Their sigmoid output is replaced by 
 pixels of the image, so the positions are in pixels and always inside the frame.
 """
 import copy
+# ---------- modif ------------
+import math
+# ---------- fin modif ------------
 
 import torch
 import torch.nn as nn
@@ -54,19 +57,46 @@ class SoftArgmaxHead(nn.Module):
     """Node state -> position in pixels: the mean of a probability distribution over the columns (x) and
     one over the rows (y). Continuous and differentiable, unlike an argmax, and inside [margin, size - margin]."""
 
-    def __init__(self, dim, width, height, margin, temperature=1.0):
+    # ---------- modif ------------
+    # The score of a column is no longer a learned weight per column (500 columns, fixed): its weights are
+    # computed from the column's coordinate in pixels, so the softmax runs over the real columns of any image.
+    # Idea of LIIF (Chen, Liu and Wang, "Learning Continuous Image Representation with Local Implicit Image
+    # Function", CVPR 2021, arXiv:2012.09161): a value computed from a continuous coordinate, at any resolution.
+    # The coordinate goes through sines and cosines of periods from 4 px to 8192 px (wider than a 4K screen):
+    # Fourier features (Tancik et al., "Fourier Features Let Networks Learn High Frequency Functions in Low
+    # Dimensional Domains", NeurIPS 2020, arXiv:2006.10739), so that an MLP can tell close columns apart.
+    # def __init__(self, dim, width, height, margin, temperature=1.0):
+    #     super().__init__()
+    #     self.temperature = temperature
+    #     self.margin = margin
+    #     self.scores_x = nn.Linear(dim, width)
+    #     self.scores_y = nn.Linear(dim, height)
+    #     self.register_buffer("centers_x", torch.linspace(margin, width - margin, steps=width))
+    #     self.register_buffer("centers_y", torch.linspace(margin, height - margin, steps=height))
+    #
+    # def forward(self, h):
+    #     x = ((self.scores_x(h) / self.temperature).softmax(dim=-1) * self.centers_x).sum(dim=-1)
+    #     y = ((self.scores_y(h) / self.temperature).softmax(dim=-1) * self.centers_y).sum(dim=-1)
+    #     return torch.stack((x, y), dim=-1)
+    def __init__(self, dim, margin, temperature=1.0, frequencies=16):
         super().__init__()
         self.temperature = temperature
         self.margin = margin
-        self.scores_x = nn.Linear(dim, width)
-        self.scores_y = nn.Linear(dim, height)
-        self.register_buffer("centers_x", torch.linspace(margin, width - margin, steps=width))
-        self.register_buffer("centers_y", torch.linspace(margin, height - margin, steps=height))
+        self.register_buffer("periods", torch.logspace(2, 13, frequencies, base=2.0))
+        # coordinate features -> weights (dim) and bias (1) of the score of that column / row
+        self.weights_x = nn.Sequential(nn.Linear(2 * frequencies, dim), nn.ReLU(), nn.Linear(dim, dim + 1))
+        self.weights_y = nn.Sequential(nn.Linear(2 * frequencies, dim), nn.ReLU(), nn.Linear(dim, dim + 1))
 
-    def forward(self, h):
-        x = ((self.scores_x(h) / self.temperature).softmax(dim=-1) * self.centers_x).sum(dim=-1)
-        y = ((self.scores_y(h) / self.temperature).softmax(dim=-1) * self.centers_y).sum(dim=-1)
-        return torch.stack((x, y), dim=-1)
+    def axis(self, h, size, weights):
+        centers = torch.linspace(self.margin, size - self.margin, steps=size, device=h.device)
+        angles = 2 * math.pi * centers[:, None] / self.periods
+        w = weights(torch.cat((angles.sin(), angles.cos()), dim=1))  # (size, dim + 1)
+        scores = (h @ w[:, :-1].T + w[:, -1]) / self.temperature
+        return (scores.softmax(dim=-1) * centers).sum(dim=-1)
+
+    def forward(self, h, width, height):
+        return torch.stack((self.axis(h, width, self.weights_x), self.axis(h, height, self.weights_y)), dim=-1)
+    # ---------- fin modif ------------
 
 
 class LayoutModel(nn.Module):
@@ -82,24 +112,49 @@ class LayoutModel(nn.Module):
                            convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor)
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
         wide = hidden_factor * hidden
-        self.encoder = get_mlp(in_features, wide, mlp_depth, hidden)
+        # ---------- modif ------------
+        # self.encoder = get_mlp(in_features, wide, mlp_depth, hidden)
+        # + the image size (width, height), so the model knows the image it draws in: size conditioning as in
+        # SDXL (Podell et al., "SDXL: Improving Latent Diffusion Models for High-Resolution Image Synthesis",
+        # 2023, arXiv:2307.01952), which gives (height, width) to the model
+        self.encoder = get_mlp(in_features + 2, wide, mlp_depth, hidden)
+        # ---------- fin modif ------------
         conv = GRUEdgeConv(hidden, get_mlp(2 * hidden, wide, mlp_depth, hidden))
         self.convs = nn.ModuleList([copy.deepcopy(conv) for _ in range(convs_per_iteration)])  # reused every round
         self.conv_alt = copy.deepcopy(conv)  # on the kNN edges
-        self.head = SoftArgmaxHead(hidden, width, height, margin, temperature)
+        # ---------- modif ------------
+        # self.head = SoftArgmaxHead(hidden, width, height, margin, temperature)
+        self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
+        # ---------- fin modif ------------
 
-    def forward(self, graph, iterations=None):
-        """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random)."""
+    # ---------- modif ------------
+    # def forward(self, graph, iterations=None):
+    #     """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random)."""
+    def forward(self, graph, iterations=None, width=None, height=None):
+        """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random).
+        width, height: size of the image in pixels (default: the one of the config), the same for the whole batch."""
+        width, height = width or self.width, height or self.height
+    # ---------- fin modif ------------
         edge_index = to_undirected(graph.edge_index, num_nodes=graph.num_nodes)
         batch = graph.batch if getattr(graph, "batch", None) is not None \
             else torch.zeros(graph.num_nodes, dtype=torch.long, device=graph.x.device)
-        x = self.encoder(graph.x)
+        # ---------- modif ------------
+        # x = self.encoder(graph.x)
+        size = graph.x.new_tensor([width, height]).expand(graph.num_nodes, 2) / 1000  # in thousands of pixels
+        x = self.encoder(torch.cat((graph.x, size), dim=1))
+        # ---------- fin modif ------------
         for _ in range((iterations or self.iterations) - 1):
             for conv in self.convs:
                 x = conv(x, edge_index)
             with torch.no_grad():  # the intermediate drawing only picks the neighbors
-                rewired = knn_edges(self.head(x), batch, self.knn_k)
+                # ---------- modif ------------
+                # rewired = knn_edges(self.head(x), batch, self.knn_k)
+                rewired = knn_edges(self.head(x, width, height), batch, self.knn_k)
+                # ---------- fin modif ------------
             x = self.conv_alt(x, rewired)
         for conv in self.convs:
             x = conv(x, edge_index)
-        return Layout(self.head(x), self.width, self.height)
+        # ---------- modif ------------
+        # return Layout(self.head(x), self.width, self.height)
+        return Layout(self.head(x, width, height), width, height)
+        # ---------- fin modif ------------
