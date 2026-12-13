@@ -5,9 +5,10 @@ Projet semestriel ENSEIRB-MATMECA 3A (option IA) — 2026/2027.
 
 ## Objectif
 
-Optimiser la position des nœuds d'un graphe **directement en espace écran** :
-rendu différentiable par fonctions de distance signées (SDF 2D) → fonctions de coût
-calculées sur les pixels → descente de gradient (puis, en perspective, modèle profond).
+Dessiner un graphe **directement en espace écran** : un réseau de neurones sur graphes (GNN) place
+chaque nœud en pixels dans une image 500 × 500. Il est entraîné avec des coûts calculés sur les pixels
+(stress, chevauchements rendus par fonctions de distance signées, croisements, angles), puis chaque
+dessin est affiné par quelques pas de descente de gradient sur les positions.
 Sujet complet : [`docs/sujet.pdf`](docs/sujet.pdf).
 
 ## Échéances
@@ -29,9 +30,7 @@ Sujet complet : [`docs/sujet.pdf`](docs/sujet.pdf).
 | État de l'art                            | [`docs/etat-de-l-art.md`](docs/etat-de-l-art.md) |
 | Journal des séances, questions, idées, décisions, impact env. | [`docs/notes.md`](docs/notes.md) |
 | Propositions détaillées (PDF + source LaTeX) | [`docs/idees/`](docs/idees/) |
-| Code (lancer depuis la racine : `python src/train.py`) | `src/` |
-| Test du pipeline (`python -m pytest -q`) | `tests/` |
-| Mesure énergie et CO₂ (`with track("nom"):` ou `codecarbon monitor --offline --country-iso-code FRA --no-api -- python src/train.py`) | `src/tools/carbon.py` |
+| Slides des jalons | [`docs/jalon2/`](docs/jalon2/) |
 
 ## Installation
 
@@ -41,3 +40,31 @@ pip install -r requirements.txt   # versions figées, Python 3.13
 ```
 
 La base Rome va dans `data/` (non versionnée).
+
+## Le code
+
+| Fichier | Contenu |
+|---|---|
+| `src/data.py` | Lecture des graphes GraphML, prétraitement (degré, vecteurs propres du Laplacien, distances), cache, découpage train / val / test de CoRe-GD et DeepGD, sorties PNG et JSON |
+| `src/model.py` | Le GNN récurrent (repris de CoRe-GD) et sa sortie soft-argmax en pixels |
+| `src/metrics.py` | Les métriques différentiables calculées en pixels et la loss |
+| `src/train.py` | L'entraînement en deux phases, avec les poids de la loss |
+| `src/infer.py` | Dessiner un graphe : le modèle puis l'affinage |
+| `src/raster.py` | Le rendu des PNG (aire exacte de chaque forme dans chaque pixel) |
+| `src/evaluation.py` | Les mesures de qualité de la littérature, (GD)² |
+| `src/carbon.py` | La mesure de l'énergie et du CO₂ |
+| `benchmark/` | La comparaison avec Kamada-Kawai, DeepGD et CoRe-GD |
+| `tests/` | Un test du pipeline complet |
+
+Tout se lance depuis la racine du dépôt, avec la base Rome dans `data/rome` :
+
+```bash
+python src/train.py                                       # entraînement (~1 h sur une RTX 3060) -> runs/model.pt
+python src/infer.py runs/model.pt graphe.graphml dessin.png   # dessin.png et dessin.json
+bash benchmark/setup_baselines.sh                         # une fois : code de DeepGD et CoRe-GD
+python benchmark/compare.py runs/model.pt                 # tableaux et rendus dans benchmark/out/
+python -m pytest -q                                       # test du pipeline (CPU, sans les données)
+codecarbon monitor --offline --country-iso-code FRA --no-api -- python src/train.py   # énergie et CO₂
+```
+
+Les poids entraînés (`*.pt`) ne sont pas dans le dépôt.

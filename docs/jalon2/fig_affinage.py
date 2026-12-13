@@ -13,12 +13,8 @@ import torch
 from PIL import Image
 
 sys.path.insert(0, "src")
-from data.input import load_dataset, split_dataset
-from data.output import Layout, save_png
-from infer import load_model
-from loss import Loss
-from refine import ROUNDS, refine
-from train import REFINE_WEIGHTS
+from data import Layout, load_dataset, save_png, split_dataset
+from infer import ROUNDS, load_model, refine
 
 CHECKPOINT = Path("runs/model_final.pt")
 OUT = Path("docs/jalon2/affinage.png")
@@ -46,7 +42,7 @@ def defects(P, g):
 def render(P, g):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "x.png"
-        save_png(Layout(P, W, H), g, path, mode="raster", node_color="#2563a8", edge_color="#4b5563")
+        save_png(Layout(P, W, H), g, path, node_color="#2563a8", edge_color="#4b5563")
         return np.array(Image.open(path))
 
 
@@ -54,7 +50,6 @@ data = Path("data/rome")
 graphs = load_dataset(data)
 test = [graphs[p.stem] for p in split_dataset(data)[2]]
 model = load_model(CHECKPOINT).eval()
-loss_fn = Loss(REFINE_WEIGHTS)
 
 best = None
 for g in [g for g in test if 40 <= g.num_nodes <= 70][:150]:
@@ -64,7 +59,7 @@ for g in [g for g in test if 40 <= g.num_nodes <= 70][:150]:
     if best is None or len(found) > len(best[2]):
         best = (g, layout, found)
 g, before, found_before = best
-after = refine(before, g, loss_fn)
+after = refine(before, g)
 found_after = defects(after.positions, g)
 print(f"{g.name}: {len(found_before)} défauts avant, {len(found_after)} après")
 

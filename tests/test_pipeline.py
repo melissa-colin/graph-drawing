@@ -7,11 +7,10 @@ import networkx as nx
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from data.input import load_graphml  # noqa: E402
-from data.output import Layout  # noqa: E402
-from loss import Loss  # noqa: E402
+from data import Layout, load_graphml  # noqa: E402
+from infer import refine  # noqa: E402
+from metrics import loss  # noqa: E402
 from model import LayoutModel  # noqa: E402
-from refine import refine  # noqa: E402
 from train import REFINE_WEIGHTS  # noqa: E402
 
 
@@ -36,7 +35,6 @@ def test_l_affinage_baisse_la_loss_et_reste_dans_le_cadre(tmp_path):
     g = grid(tmp_path)
     torch.manual_seed(0)
     start = Layout(4 + torch.rand(16, 2) * 125, 500, 500)  # tassé dans un coin : chevauchements, croisements
-    loss_fn = Loss(REFINE_WEIGHTS)
-    after = refine(start, g, loss_fn, steps=60)
-    assert float(loss_fn(after, g)[0]) < float(loss_fn(start, g)[0])
+    after = refine(start, g, steps=60)
+    assert float(loss(after, g, REFINE_WEIGHTS)) < float(loss(start, g, REFINE_WEIGHTS))
     assert (after.positions >= 4 - 1e-4).all() and (after.positions <= 496 + 1e-4).all()

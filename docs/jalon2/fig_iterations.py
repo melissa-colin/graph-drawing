@@ -11,7 +11,7 @@ import torch
 from torch_geometric.utils import to_undirected
 
 sys.path.insert(0, "src")
-from data.input import load_graphml
+from data import load_graphml
 from model import LayoutModel, knn_edges
 
 GRAPH = Path("data/rome/grafo7007.41.graphml")  # dans le test de CoRe-GD et dans le nôtre
@@ -22,6 +22,8 @@ OUT = Path("docs/jalon2/iterations.png")
 ck = torch.load(CHECKPOINT, map_location="cpu")
 config = dict(ck["config"])
 config.pop("conv", None)
+config.pop("head", None)
+config.pop("dropout", None)
 model = LayoutModel(**config)
 model.load_state_dict(ck["state_dict"])
 model.eval()
@@ -38,14 +40,14 @@ with torch.no_grad():
     for _ in range(model.iterations - 1):
         for conv in model.convs:
             h = conv(h, edge_index)
-        positions, _ = model.head(h)
+        positions = model.head(h)
         rewired = knn_edges(positions, batch, model.knn_k)
         drafts.append(positions.clone())
         neighbors.append(rewired)
         h = model.conv_alt(h, rewired)
     for conv in model.convs:
         h = conv(h, edge_index)
-    final, _ = model.head(h)
+    final = model.head(h)
 
 G = nx.Graph()
 G.add_nodes_from(range(g.num_nodes))

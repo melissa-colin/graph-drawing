@@ -9,7 +9,7 @@ import networkx as nx
 import numpy as np
 
 sys.path.insert(0, "src")
-from data.input import load_graphml
+from data import load_graphml
 
 GRAPH = Path("data/rome/grafo1000.14.graphml")
 SOURCE = 0  # nœud dont on montre les distances et la ligne de x

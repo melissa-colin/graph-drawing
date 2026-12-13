@@ -1,6 +1,6 @@
 """Benchmark: random / our model (alone, then + refinement) / Kamada-Kawai / DeepGD / CoRe-GD on the 1000 test graphs of Rome.
 
-Our split (src/data/input.split_dataset) is the one of CoRe-GD and DeepGD: no learned model saw these graphs.
+Our split (src/data.py, split_dataset) is the one of CoRe-GD and DeepGD: no learned model saw these graphs.
 DeepGD and CoRe-GD use the pretrained Rome checkpoints shipped with the CoRe-GD repo.
 For each method: quality (scale-normalized stress, Ahmed et al. 2026, divided by the number of pairs; edge
 crossings; share of overlapping node pairs), size (largest side of the drawing; median distance from a node
@@ -10,7 +10,7 @@ rasterizer, in the 500 x 500 frame, and assembles them in one sheet.
 
 Setup once:  bash benchmark/setup_baselines.sh
 Run from the project root:  python benchmark/compare.py runs/model.pt
-Also the quality measures of (GD)^2 (src/metrics/evaluation.py), to compare with the literature.
+Also the quality measures of (GD)^2 (src/evaluation.py), to compare with the literature.
 Outputs in benchmark/out/: results.md (tables), positions.pt (all drawings), renders/ (one 500 x 500 PNG per method and graph), sheet.png
 """
 import json, random, sys, time, types
@@ -39,8 +39,9 @@ tc.knn = knn
 sys.modules["torch_cluster"] = tc
 sys.path[:0] = [str(EXT / "CoRe-GD"), str(EXT / "deepgd"), str(HERE.parent / "src"), str(HERE)]
 
-from data.input import graph_input, load_dataset, split_dataset
-from infer import load_model
+from data import Layout, graph_input, load_dataset, save_png, split_dataset
+from evaluation import MEASURES
+from infer import ROUNDS, STEPS, draw, load_model
 from neuraldrawer.network.model import get_model
 from neuraldrawer.network.preprocessing import preprocess_dataset
 import neuraldrawer.network.preprocessing as core_prep
@@ -78,22 +79,13 @@ if len(sys.argv) < 2:
     sys.exit("usage: python benchmark/compare.py CHECKPOINT")
 CHECKPOINT = sys.argv[1]
 ours = load_model(Path(CHECKPOINT)).to(dev)
-cfg = ours.config
-print("our checkpoint:", CHECKPOINT, "| head:", cfg["head"],
-      "| loss weights:", torch.load(CHECKPOINT, map_location="cpu").get("loss_weights", "not recorded"))
-from loss import Loss
-from metrics.evaluation import MEASURES
-from refine import ROUNDS, STEPS, draw
-from train import REFINE_WEIGHTS
-refine_loss = Loss(weights=REFINE_WEIGHTS)
+print("our checkpoint:", CHECKPOINT, "| loss weights:", torch.load(CHECKPOINT, map_location="cpu").get("loss_weights"))
 def ours_pos(g, steps=0):
-    """Our model with ROUNDS rounds, then `steps` refinement steps on the positions (src/refine.py).
+    """Our model with ROUNDS rounds, then `steps` refinement steps on the positions (src/infer.py).
     Preprocessing included, as for the other methods: features from the bare graph (degree, Laplacian
     eigenvectors, noise), plus the graph distances when refining (the stress of the refinement needs them)."""
     h = graph_input(nxg(g), g.name, pe_dim=g.pe_dim, distances=steps > 0)
-    if h.x.shape[1] == cfg["in_features"] + 1:  # checkpoints from before the noise column
-        h.x = h.x[:, 1:]
-    return draw(ours, h.to(dev), refine_loss, ROUNDS, steps).positions.cpu()
+    return draw(ours, h.to(dev), ROUNDS, steps).positions.cpu()
 def random_pos(g, rng):
     return torch.tensor([[rng.uniform(M, W - M), rng.uniform(M, H - M)] for _ in range(g.num_nodes)])
 def kk_pos(g):
@@ -158,7 +150,7 @@ params = {"Aléatoire": 0, "Kamada-Kawai": 0, "Notre modèle": sum(p.numel() for
 for k, f in methods[1:]:  # warm-up: first CUDA calls are slow
     f(graphs[0])
 res = {k: [] for k, _ in methods}
-literature = {k: [] for k, _ in methods}  # (GD)^2 quality measures, src/metrics/evaluation.py
+literature = {k: [] for k, _ in methods}  # (GD)^2 quality measures, src/evaluation.py
 cost = {k: [] for k, _ in methods}
 positions = {k: {} for k, _ in methods}
 for g in graphs:
@@ -193,7 +185,6 @@ torch.save({k: {name: P.cpu() for name, P in pos.items()} for k, pos in position
 print("\n".join(lines))
 
 # --- example drawings, rendered with our rasterizer in the 500 x 500 frame (node radius 4 px, edge width 1 px)
-from data.output import Layout, save_png
 RENDERS = OUT / "renders"; RENDERS.mkdir(parents=True, exist_ok=True)
 for old in RENDERS.glob("*.png"):  # the sheet uses every file of the folder: keep only this run's examples
     old.unlink()
@@ -202,6 +193,6 @@ examples = [min(by_size, key=lambda g: abs(g.num_nodes - n)) for n in (30, 60, 1
 for k, _ in methods:
     for g in examples:
         save_png(Layout(positions[k][g.name], W, H), g, RENDERS / f"{k.replace(' ', '_')}_{g.name}.png",
-                 mode="raster", node_color="#2563a8", edge_color="#4b5563")
+                 node_color="#2563a8", edge_color="#4b5563")
 from make_sheet import make_sheet
 make_sheet(RENDERS, OUT / "sheet.png")
