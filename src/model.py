@@ -182,6 +182,7 @@ class WaypointHead(nn.Module):
         fractions = fractions_from_logits(out[:, K:], self.min_gap)           # (E, K), increasing, in (0, 1)
         return place_waypoints(positions, edge_index, fractions, offsets)
 
+
 HEADS = {"separable": SeparableSoftArgmaxHead, "full": SoftArgmaxHead}
 
 

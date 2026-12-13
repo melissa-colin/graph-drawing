@@ -24,7 +24,7 @@ from metrics.batching import static_cache
 from waypoints import clamp_to_frame, fractions_from_logits, locate_waypoints, logits_from_fractions, place_waypoints
 
 ROUNDS = 12   # model rounds at inference (trained around 5: more rounds keep improving the drawing)
-STEPS = 25    # Adam steps on the positions
+STEPS = 25    # Adam steps on the positions and waypoints
 LR = 1.0      # pixels per step, roughly (positions and waypoint offsets)
 LR_GAPS = 0.1  # per step on the gap logits of the waypoints (no unit: softmax scores)
 
