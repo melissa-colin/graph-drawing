@@ -141,9 +141,13 @@ def main(
     batch_size: int = 1,
     patience: int | None = None,
     init_path: Path | None = None,
+    num_waypoints: int = 0,
+    max_offset: float = 30.0,
 ) -> None:
     """Train a model and save it to out_path, with the loss weights.
-    init_path: start from this trained checkpoint instead of a new model (phase 2, fine-tuning)."""
+    init_path: start from this trained checkpoint instead of a new model (phase 2, fine-tuning).
+    num_waypoints, max_offset: waypoint head (curved edges, see LayoutModel). 0 = no waypoints for a new
+    model, and the init checkpoint's own head (if any) when fine-tuning."""
     train_files, val_files, test_files = split_dataset(data_dir)
     graphs = load_dataset(data_dir)
     train_graphs = [graphs[path.stem] for path in train_files]
@@ -156,11 +160,13 @@ def main(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
     in_features = train_graphs[0].x.shape[1]
+    waypoint_args = dict(num_waypoints=num_waypoints, max_offset=max_offset) if num_waypoints > 0 else {}
     if init_path is None:
-        model = LayoutModel(in_features, hidden=64, width=width, height=height, margin=4.0).to(device)
+        model = LayoutModel(in_features, hidden=64, width=width, height=height, margin=4.0,
+                            **waypoint_args).to(device)
     else:
         from infer import load_model  # here: infer is only needed for fine-tuning
-        model = load_model(init_path).to(device)
+        model = load_model(init_path, **waypoint_args).to(device)
         model.train()
     train(
         model,
@@ -216,6 +222,12 @@ PHASE_2_WEIGHTS = {
     "edge_anlges": 10.6,
     "edge_crossings": 0.0131,
     "edge_node_overlaps": 0.0646,
+    # Excess length of the curved edges (0 without waypoints): a brake, not an objective, so not balanced
+    # like the others but chosen with src/tools/edge_length_weight.py (refinement of a 1-waypoint model
+    # trained with weight 0, validation split). At 300: 22 % of the edges bent instead of 85 %, edges over
+    # nodes still -55 % vs straight edges, angles -10 % (-67 % at 0: small bends everywhere), crossings
+    # and stress unchanged.
+    "edge_length": 300.0,
 }
 # Loss of the refinement after the model (refine.py): the same, but with the pixel-scaled stress only.
 # Validation, on the phase-2 model: with both stresses the stress is a bit lower (0.0604 vs 0.0609), but
@@ -229,4 +241,5 @@ if __name__ == "__main__":
          batch_size=4, patience=4)
     # phase 2: fine-tuning with the screen metrics (~25 min)
     main(data_dir, Path("runs/model.pt"), epochs=8, lr=1e-4, loss_fn=Loss(weights=PHASE_2_WEIGHTS),
-         batch_size=4, patience=3, init_path=Path("runs/model_phase1.pt"))
+         batch_size=4, patience=3, init_path=Path("runs/model_phase1.pt"),
+         num_waypoints=1, max_offset=30.0)  # curved edges: the waypoint head is added here, see load_model

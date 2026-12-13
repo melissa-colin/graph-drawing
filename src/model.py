@@ -25,6 +25,7 @@ from torch_geometric.utils import to_undirected
 
 from data.input import GraphInput
 from data.output import Layout
+from waypoints import clamp_to_frame, fractions_from_logits, place_waypoints
 
 
 def get_mlp(in_dim: int, hidden: int, depth: int, out_dim: int, dropout: float = 0.0,
@@ -149,6 +150,39 @@ class SeparableSoftArgmaxHead(nn.Module):
         return torch.stack((x, y), dim=-1), (col_probs, row_probs)
 
 
+class WaypointHead(nn.Module):
+    """Embeddings of the two ends of each edge -> K waypoints per edge (E, K, 2), in pixels.
+
+    Waypoint k sits at fraction t_k of the straight segment source -> target, moved perpendicular to it
+    by an offset in [-max_offset, max_offset] (max_offset * tanh): the detour is bounded by construction.
+    The fractions come from the K + 1 gaps between consecutive points (softmax): increasing, in (0, 1),
+    each gap at least min_gap, so a waypoint cannot slide onto a node and hook the edge there.
+    The last layer starts at zero: offsets 0 and equal gaps (t_k = (k + 1) / (K + 1)), the edges start straight.
+    """
+
+    def __init__(self, dim: int, num_waypoints: int, max_offset: float, min_gap: float = 0.1,
+                 mlp_depth: int = 2, hidden_factor: int = 4, dropout: float = 0.0):
+        super().__init__()
+        if not 0.0 <= min_gap < 1.0 / (num_waypoints + 1):
+            raise ValueError(f"min_gap must be in [0, 1 / (num_waypoints + 1)), got {min_gap}")
+        self.num_waypoints = num_waypoints
+        self.max_offset = max_offset
+        self.min_gap = min_gap
+        # K offsets, then K + 1 gap scores (one per piece of the edge: source -> wp1 -> ... -> wpK -> target)
+        self.mlp = get_mlp(2 * dim, hidden_factor * dim, mlp_depth, 2 * num_waypoints + 1, dropout, last_relu=False)
+        nn.init.zeros_(self.mlp[-1].weight)
+        nn.init.zeros_(self.mlp[-1].bias)
+
+    def forward(self, h: torch.Tensor, positions: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        """h: (N, D), positions: (N, 2), edge_index: (2, E) -> waypoints (E, K, 2), in edge_index order."""
+        u, v = edge_index
+        K = self.num_waypoints
+        out = self.mlp(torch.cat((h[u], h[v]), dim=1))                       # (E, 2K + 1)
+        offsets = self.max_offset * torch.tanh(out[:, :K])                    # (E, K)
+        fractions = fractions_from_logits(out[:, K:], self.min_gap)           # (E, K), increasing, in (0, 1)
+        return place_waypoints(positions, edge_index, fractions, offsets)
+
+
 HEADS = {"separable": SeparableSoftArgmaxHead, "full": SoftArgmaxHead}
 
 
@@ -156,21 +190,27 @@ class LayoutModel(nn.Module):
     """Graph -> position of each node in a width x height image (CoRe-GD-style recurrent GNN).
 
     encoder MLP -> `iterations` rounds of [convs on the graph edges, then one conv on the kNN graph
-    of the current drawing] -> last convs -> soft-argmax head.
+    of the current drawing] -> last convs -> soft-argmax head, and, if num_waypoints > 0, a waypoint
+    head giving num_waypoints points per edge (curved edges).
     """
 
     def __init__(self, in_features: int, hidden: int, width: int, height: int,
                  margin: float = 4.0, temperature: float = 1.0, iterations: int = 5, knn_k: int = 8,
                  convs_per_iteration: int = 2, mlp_depth: int = 2,
-                 hidden_factor: int = 4, dropout: float = 0.0, head: str = "separable"):
+                 hidden_factor: int = 4, dropout: float = 0.0, head: str = "separable",
+                 num_waypoints: int = 0, max_offset: float = 30.0, min_gap: float = 0.1):
         """head: "separable" (one score per column and per row, default) or "full" (one score per pixel,
-        the original head; checkpoints saved before this option use it, see infer.load_model)."""
+        the original head; checkpoints saved before this option use it, see infer.load_model).
+        num_waypoints: waypoints per edge, 0 = straight edges and no waypoint head (older checkpoints).
+        max_offset: largest detour of a waypoint from the straight segment, in pixels (see WaypointHead).
+        min_gap: smallest gap between consecutive points along an edge, as a fraction of it (see WaypointHead)."""
         super().__init__()
         # Constructor arguments, saved in checkpoints to rebuild the model (infer.load_model).
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height,
                            margin=margin, temperature=temperature, iterations=iterations, knn_k=knn_k,
                            convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth,
-                           hidden_factor=hidden_factor, dropout=dropout, head=head)
+                           hidden_factor=hidden_factor, dropout=dropout, head=head,
+                           num_waypoints=num_waypoints, max_offset=max_offset, min_gap=min_gap)
         self.width = width
         self.height = height
         self.iterations = iterations
@@ -184,6 +224,10 @@ class LayoutModel(nn.Module):
         self.convs = nn.ModuleList([copy.deepcopy(main_conv) for _ in range(convs_per_iteration)])
         self.conv_alt = copy.deepcopy(main_conv)
         self.head = HEADS[head](hidden, width, height, margin, temperature=temperature)
+        # None without waypoints: a checkpoint saved without this head loads unchanged.
+        self.waypoint_head = (WaypointHead(hidden, num_waypoints, max_offset, min_gap=min_gap, mlp_depth=mlp_depth,
+                                           hidden_factor=hidden_factor, dropout=dropout)
+                              if num_waypoints > 0 else None)
 
     def forward(self, graph: GraphInput, iterations: int | None = None) -> Layout:
         """Continuous positions computed by soft-argmax over the output grid.
@@ -212,4 +256,10 @@ class LayoutModel(nn.Module):
             x = conv(x, edge_index)
 
         positions, _ = self.head(x)
-        return Layout(positions=positions, width=self.width, height=self.height)
+        waypoints = None
+        if self.waypoint_head is not None:
+            # graph.edge_index, not edge_index (to_undirected): the metrics read the waypoints in this order.
+            # positions not detached: the edge metrics also move the nodes through the waypoints.
+            waypoints = self.waypoint_head(x, positions, graph.edge_index)
+            waypoints = clamp_to_frame(waypoints, self.width, self.height, self.head.margin)
+        return Layout(positions=positions, width=self.width, height=self.height, waypoints=waypoints)

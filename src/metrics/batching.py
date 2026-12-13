@@ -59,3 +59,11 @@ def edge_width(graph, edge_graph, like):
     if torch.is_tensor(width) and width.dim() > 0:
         return width.to(device=like.device, dtype=like.dtype)[edge_graph]
     return like.new_full(edge_graph.shape, float(width))
+
+
+def path_points(pos, waypoints, u, v):
+    """(E, K + 2, 2): source, K waypoints, target of each edge. K = 0 without waypoints (straight edges)."""
+    source, target = pos[u][:, None], pos[v][:, None]
+    if waypoints is None:
+        return torch.cat((source, target), dim=1)
+    return torch.cat((source, waypoints, target), dim=1)
