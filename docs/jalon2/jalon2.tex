@@ -597,6 +597,33 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{En option : des arêtes courbes}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=7pt}]
+  \node[nd] (a) at (0,0) {}; \node[nd] (b) at (8,0) {};
+  \draw[gris,dashed] (a) -- (b);
+  \foreach \t/\o in {2/0.9,4/0,6/-0.7} {
+    \draw[orange,-{Stealth[length=1.6mm]}] (\t,0) -- (\t,\o);
+    \fill[orange] (\t,\o) circle (2pt);
+  }
+  \draw[nuit,thick,rounded corners=10pt] (a) -- (2,0.9) -- (4,0) -- (6,-0.7) -- (b);
+  \node[font=\scriptsize,gris] at (2,-0.35) {1/4}; \node[font=\scriptsize,gris] at (4,-0.35) {1/2}; \node[font=\scriptsize,gris] at (6,0.3) {3/4};
+\end{tikzpicture}
+
+\vspace{0.3cm}
+\raggedright
+\small
+\begin{itemize}
+\setlength{\itemsep}{3pt}
+\item Chaque arête a \textbf{3 points de pli}, au quart, à la moitié et aux trois quarts. Le modèle choisit de combien écarter chacun : \textbf{0 = pas de pli}. Il choisit donc combien d'arêtes il plie, où, et de combien.
+\item L'écart est une \textbf{fraction de la longueur de l'arête} (au plus la moitié) : le même pli sur un petit écran et en 4K.
+\item Les métriques d'arêtes travaillent sur les morceaux d'arêtes (mêmes valeurs qu'avant pour une arête droite), et un \textbf{frein} pénalise la longueur en plus : une arête ne se plie que si ça aide.
+\end{itemize}
+
+\scriptsize\textcolor{gris}{Idée et première version : Quentin. Le routage après le dessin (recherche de détours, puis réseau qui l'imite) n'est pas gardé : lent, et les plis sont maintenant appris.}
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{La loss finale : trois étapes, trois dosages}
 \centering
 \resizebox{\textwidth}{!}{%
@@ -649,6 +676,7 @@ Arête sur un nœud & 0 & 0,000717 & 0,00717 \\
 Alignement & 0 & 0,0578 & 0,578 \\
 Diagonales à 45° & 0 & 0,0957 & 0,957 \\
 Symétrie & 0 & 0,256 & 2,56 \\
+Frein des plis (option arêtes courbes) & 0 & 0,5 & -- \\
 \bottomrule
 \end{tabular}
 
@@ -818,6 +846,37 @@ nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Résultats : les arêtes courbes}
+\centering
+\includegraphics[width=0.7\textwidth]{aretes_courbes.png}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\footnotesize
+\begin{tabular}{@{}l c c@{}}
+\toprule
+$1920\times1080$, 100 graphes & droites & courbes \\
+\midrule
+croisements & 25,4 & 26,0 \\
+arête sur nœud (px) & 0,54 & \textbf{0,14} \\
+résolution angulaire & 0,56 & \textbf{0,72} \\
+arêtes pliées & 0\,\% & 72\,\% \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Autant de croisements, beaucoup moins d'arêtes sur des nœuds, de meilleurs angles.
+\item Mais \textbf{70\,\% des arêtes plient}, souvent en vague : en option pour l'instant.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{L'affinage, de près}
 \centering
 \includegraphics[width=\textwidth]{affinage.png}
@@ -847,6 +906,7 @@ Forces écran seules, sans multi-niveaux & dessins repliés, 39,5 croisements \\
 Tout entraîner d'un coup, sans phases & 60 croisements \\
 Grille, densité, voisinage & presque aucun effet \\
 Recettes de CoRe-GD (rejeu, balises) & dans le bruit, ou moins bon \\
+Routage après le dessin (recherche, réseau) & lent ; les plis sont maintenant appris par le modèle \\
 Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
 \bottomrule
 \end{tabular}
@@ -897,7 +957,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \textbf{Rendu à l'écran}
 \begin{itemize}
 \setlength{\itemsep}{0pt}
-\afaire Arêtes courbes, qui contournent les nœuds
+\fait Arêtes courbes, qui contournent les nœuds
 \afaire Des couleurs pour les nœuds et les arêtes
 \fait Une taille d'image variable
 \afaire Nœuds de tailles variées, étiquettes de texte
