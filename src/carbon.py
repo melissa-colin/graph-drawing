@@ -1,6 +1,6 @@
 """Énergie et CO2 de nos calculs, pour l'analyse d'impact environnemental demandée à la soutenance.
 
-    from tools.carbon import track
+    from carbon import track
     with track("entrainement"):
         ...
 
