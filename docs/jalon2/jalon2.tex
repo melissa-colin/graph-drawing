@@ -819,18 +819,18 @@ Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
  & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
 \midrule
 Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-Notre modèle & 0,099 & 24,2 & \textbf{0\,\%} && 789\,k & 49 ms & 2 Mo \\
-Notre modèle + affinage & 0,117 & \textbf{20,9} & \textbf{0\,\%} && 789\,k & 960 ms & 2 Mo \\
+Notre modèle & 0,099 & 24,2 & \textbf{0\,\%} && 789\,k & 53 ms & 2 Mo \\
+Notre modèle + affinage & 0,117 & \textbf{21,1} & \textbf{0\,\%} && 789\,k & 1\,027 ms & 2 Mo \\
 \midrule
-Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{37 ms} & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 39 ms & 6 Mo \\
-CoRe-GD & \textbf{0,059} & 29,1 & \textbf{0\,\%} && 930\,k & 65 ms & 2 Mo \\
+Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{40 ms} & -- \\
+DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & \textbf{40 ms} & 6 Mo \\
+CoRe-GD & \textbf{0,059} & 29,0 & \textbf{0\,\%} && 930\,k & 70 ms & 2 Mo \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.1cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{28\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage est lent (suppression des croisements) : à accélérer.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{27\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage est lent (suppression des croisements) : à accélérer.};
 \end{tikzpicture}
 
 \vspace{0.1cm}
@@ -852,22 +852,22 @@ CoRe-GD & \textbf{0,059} & 29,1 & \textbf{0\,\%} && 930\,k & 65 ms & 2 Mo \\
 \midrule
 Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
 Notre modèle & 0,311 & \textbf{0,459} & 0,528 & 0,837 & 0,173 & \textbf{0,071} \\
-Notre modèle + affinage & 0,458 & 0,445 & \textbf{0,460} & \textbf{0,849} & 0,194 & 0,049 \\
+Notre modèle + affinage & 0,462 & 0,447 & \textbf{0,438} & \textbf{0,850} & \textbf{0,273} & 0,053 \\
 \midrule
 Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
-DeepGD & 0,190 & 0,427 & 0,611 & 0,738 & 0,158 & 0,039 \\
-CoRe-GD & \textbf{0,163} & 0,427 & 0,560 & 0,745 & \textbf{0,217} & 0,052 \\
+DeepGD & 0,190 & 0,427 & 0,610 & 0,738 & 0,157 & 0,039 \\
+CoRe-GD & \textbf{0,163} & 0,427 & 0,561 & 0,745 & 0,215 & 0,052 \\
 \bottomrule
 \end{tabular}}
 
-\vspace{0.3cm}
+\vspace{0.15cm}
 \begin{minipage}{0.94\textwidth}
-\small
+\footnotesize
 \begin{itemize}
 \setlength{\itemsep}{2pt}
 \item Mesures de qualité de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD (Wang et al., 2021, 2023). Elles ignorent la taille du dessin : comparaison équitable.
-\item \textbf{Meilleurs sur 4 des 6} : voisinage préservé, angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution des sommets (modèle seul).
-\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes : voulu en partie, nos feuilles sont courtes et nos chaînes droites. L'affinage rapproche les feuilles de leur voisin, d'où une résolution des sommets plus basse.
+\item \textbf{Meilleurs sur 5 des 6} : voisinage préservé, angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution angulaire (l'écart nœud-arête de l'affinage), résolution des sommets.
+\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes : voulu en partie, nos feuilles sont courtes et nos chaînes droites.
 \end{itemize}
 \end{minipage}
 \end{frame}
