@@ -888,12 +888,12 @@ Base, affinage simple & 24,4 & -- \\
 \bottomrule
 \end{tabular}
 
-\vspace{0.3cm}
+\vspace{0.15cm}
 \begin{itemize}
-\setlength{\itemsep}{2pt}
-\item Chaque version est entraînée 3 fois : l'écart entre deux graines (0,5) est le bruit. Les 3 graines du cycle sur l'ovale battent les 3 de la base.
+\setlength{\itemsep}{0pt}
+\item 3 entraînements par version : deux graines diffèrent de 0,5 (le bruit). Les 3 graines du cycle sur l'ovale battent les 3 de la base.
 \item La suppression des croisements n'en ajoute jamais, par construction.
-\item \textbf{Écart nœud-arête} : à l'entraînement, +1 croisement ; dans l'affinage seulement, arêtes sur les nœuds 4,8 $\to$ 0,7\,px pour le même nombre de croisements.
+\item \textbf{Écart nœud-arête} : +1 croisement à l'entraînement ; dans l'affinage seulement, arêtes sur les nœuds 4,8 $\to$ 0,7\,px sans croisement en plus.
 \end{itemize}
 \scriptsize\textcolor{gris}{1\,000 graphes en $500^2$, 100 en $1920\times1080$, affinage par lots.}
 \end{column}
@@ -1010,85 +1010,32 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 
 %---------------------------------------------------------------------
 \begin{frame}{To-do list}
-\newcommand{\afaire}{\item[\textcolor{bleu}{\faSquare[regular]}]}
 \newcommand{\encours}{\item[\textcolor{orange}{\faMinusSquare[regular]}]}
-\newcommand{\fait}{\item[\textcolor{vert}{\faCheckSquare[regular]}]}
 \newcommand{\rejete}[1]{\item[\textcolor{rouge}{\faWindowClose[regular]}] \textcolor{gris}{\sout{#1}}}
-\scriptsize
 \begin{columns}[T]
-\begin{column}{0.48\textwidth}
-\textbf{Évaluation}
+\begin{column}{0.46\textwidth}
+\textbf{En cours}
 \begin{itemize}
-\setlength{\itemsep}{0pt}
-\fait Même découpage de Rome que CoRe-GD
-\fait Plusieurs graines par réglage
-\afaire D'autres jeux de données
-\afaire Comparer à d'autres modèles récents
-\afaire Étude utilisateur sur la lisibilité
-\end{itemize}
-
-\vspace{2pt}
-\textbf{Modèle et loss}
-\begin{itemize}
-\setlength{\itemsep}{0pt}
+\setlength{\itemsep}{4pt}
 \encours Comprendre l'écart de stress restant
-\afaire Longueurs d'arêtes plus uniformes
-\fait Se passer du stress : le multi-niveaux
-\fait Écarter les nœuds des arêtes (affinage)
-\afaire Accélérer l'affinage (1\,s par graphe)
-\afaire Éviter les nœuds envoyés loin par la suppression des croisements
-\fait Apprendre de nos dessins à la main
-\fait Supprimer les croisements dans l'affinage
-\afaire Un modèle attentif aux arêtes
-\afaire Affiner le modèle selon nos préférences (RL)
+\encours Se passer de l'affinage, sinon l'accélérer (1\,s par graphe)
+\encours Un modèle attentif aux arêtes
 \end{itemize}
-\vspace{0pt}
-\scriptsize\textcolor{gris}{\textcolor{vert}{\faCheckSquare[regular]} fait \quad \textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{bleu}{\faSquare[regular]} à faire \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
-
 \end{column}
-\begin{column}{0.48\textwidth}
-\textbf{Rendu à l'écran}
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\fait Une marge de 3\,\% au bord de l'écran
-\afaire Des couleurs pour les nœuds et les arêtes
-\fait Une taille d'image variable
-\afaire Nœuds de tailles variées, étiquettes de texte
-\end{itemize}
-
-\vspace{2pt}
-\textbf{Grands graphes}
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\afaire Tester bien au-delà de Rome (100 nœuds max.)
-\afaire Paires de stress tirées au hasard, image plus grande
-\end{itemize}
-
-\vspace{2pt}
-\textbf{Rendu du projet}
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\afaire Démonstration
-\fait Code nettoyé et documenté
-\end{itemize}
-
-\vspace{2pt}
+\begin{column}{0.46\textwidth}
 \textbf{Essayé, rejeté}
 \begin{itemize}
-\setlength{\itemsep}{0pt}
+\setlength{\itemsep}{4pt}
 \rejete{Recettes de CoRe-GD (rejeu, balises)}
 \rejete{Formes imposées, clusters, aire des faces}
 \rejete{Partir d'un dessin planaire}
 \rejete{Arêtes courbes (arcs, coudes)}
 \end{itemize}
-
-
-
-
 \end{column}
 \end{columns}
 
-
+\vspace{0.6cm}
+\scriptsize\textcolor{gris}{\textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
 \end{frame}
 
 
