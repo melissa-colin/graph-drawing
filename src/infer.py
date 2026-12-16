@@ -14,6 +14,10 @@ from model import LayoutModel, inside
 
 ROUNDS = 12  # model rounds at inference (trained around 5: more rounds keep improving the drawing)
 STEPS = 25   # refinement steps; chosen on the validation split
+# nodes kept away from the edges that do not touch them (metrics.node_edge_gap), in the refinement only: 5 times its
+# balanced weight. In training it cost a crossing per graph; here the crossing removal of the same loop makes up for it
+# (3 seeds, 1000 test graphs: 20.3 crossings either way, edges over nodes 4.8 -> 0.7 px)
+NODE_EDGE_GAP = 0.047
 
 
 def load_model(path):
@@ -173,11 +177,12 @@ def draw(model, graph, rounds=ROUNDS, steps=STEPS, width=None, height=None):
         layout = model(graph, rounds, width, height)
     if steps <= 0:
         return center(layout, graph)
+    weights = {**model.loss_weights, "node_edge_gap": NODE_EDGE_GAP}
     if getattr(graph, "batch", None) is None:
         device = layout.positions.device
-        refined = refine(layout.to("cpu"), graph.cpu(), model.loss_weights, steps)
+        refined = refine(layout.to("cpu"), graph.cpu(), weights, steps)
         return center(shorten_leaves(refined, graph.cpu()).to(device), graph)
-    refined = refine(layout, graph, model.loss_weights, steps)
+    refined = refine(layout, graph, weights, steps)
     return center(shorten_leaves(refined, graph), graph)
 
 
