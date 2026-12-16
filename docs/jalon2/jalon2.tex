@@ -7,6 +7,7 @@
 \usepackage{tabularx}
 \usepackage{tikz}
 \usepackage{fontawesome5}
+\usepackage[normalem]{ulem}
 \usetikzlibrary{positioning,arrows.meta,calc,fit}
 
 \usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
@@ -19,6 +20,7 @@
 \definecolor{orangeclair}{HTML}{F6E6DA}
 \definecolor{vert}{HTML}{2E7D32}
 \definecolor{gris}{HTML}{4A5568}
+\definecolor{rouge}{HTML}{C62828}
 \definecolor{trait}{HTML}{DDD8CC}
 
 \setbeamercolor{normal text}{fg=nuit,bg=papier}
@@ -687,7 +689,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
     \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
     \scriptsize par dessin, 25 pas d'Adam\\[4pt]
-    \footnotesize\textbf{La loss du fine-tuning + suppression des croisements}, puis feuilles raccourcies\\[4pt]
+    \footnotesize\textbf{La loss du fine-tuning + écart nœud-arête + suppression des croisements}, puis feuilles raccourcies\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts, sans réentraîner.}};
   \draw[fleche] (p1) -- (p2); \draw[fleche] (p2) -- (p3);
 \end{tikzpicture}}
@@ -730,6 +732,8 @@ Chaînes droites & 0 & 1,06 & 2,13 \\
 Place autour des gros nœuds & 0 & 0,477 & 0,954 \\
 Gros nœuds symétriques & 0 & 0,270 & 0,541 \\
 Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
+\midrule
+Écart nœud-arête & 0 & 0 (affinage : 0,047) & 0,0943 \\
 \bottomrule
 \end{tabular}
 
@@ -745,7 +749,7 @@ Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{L'affinage : enlever les croisements, raccourcir les feuilles}
+\begin{frame}{L'affinage : croisements, feuilles, écart nœud-arête}
 \begin{columns}[T]
 \begin{column}{0.5\textwidth}
 \textbf{Suppression des croisements}
@@ -762,7 +766,7 @@ Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
 \end{tikzpicture}
 
 \raggedright
-\footnotesize Pendant l'affinage, tous les 8 pas puis à la fin : chaque nœud d'une arête qui croise essaie 48 places (24 près de lui ou de ses voisins, 24 n'importe où sur l'écran) et prend celle où ses arêtes croisent le moins, si c'est moins qu'avant et loin des autres nœuds et arêtes (déplacement de sommets, Radermacher et al.\ 2019).
+\scriptsize Pendant l'affinage, tous les 8 pas puis à la fin : chaque nœud d'une arête qui croise essaie 48 places (24 près de lui ou de ses voisins, 24 n'importe où sur l'écran) et prend celle où ses arêtes croisent le moins, si c'est moins qu'avant et loin des autres nœuds et arêtes (déplacement de sommets, Radermacher et al.\ 2019).
 \end{column}
 \begin{column}{0.46\textwidth}
 \textbf{Feuilles raccourcies}
@@ -779,9 +783,14 @@ Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
 
 \vspace{14pt}
 \raggedright
-\footnotesize À la fin, chaque feuille (un nœud à une arête) glisse vers son voisin sur la même droite, jusqu'à 35\,\% de la longueur idéale, comme dans nos dessins. La nouvelle arête est un morceau de l'ancienne : \textbf{aucun croisement en plus}, par construction.
+\scriptsize À la fin, chaque feuille (un nœud à une arête) glisse vers son voisin sur la même droite, jusqu'à 35\,\% de la longueur idéale, comme dans nos dessins. La nouvelle arête est un morceau de l'ancienne : \textbf{aucun croisement en plus}, par construction.
 \end{column}
 \end{columns}
+
+\vspace{0.25cm}
+\begin{tikzpicture}
+  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Écart nœud-arête}, dans la loss de l'affinage seulement : un nœud à moins de $\ell/4$ d'une arête qui ne le touche pas coûte $(1 - d/m)^2$. À l'entraînement, il coûtait un croisement par graphe ; dans l'affinage, la suppression des croisements compense.};
+\end{tikzpicture}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -884,7 +893,7 @@ Base, affinage simple & 24,4 & -- \\
 \setlength{\itemsep}{2pt}
 \item Chaque version est entraînée 3 fois : l'écart entre deux graines (0,5) est le bruit. Les 3 graines du cycle sur l'ovale battent les 3 de la base.
 \item La suppression des croisements n'en ajoute jamais, par construction.
-\item \textbf{Écart nœud-arête} : arêtes sur les nœuds 4,8 $\to$ 0,8\,px, mais +1 croisement sur les 3 graines : pas gardé.
+\item \textbf{Écart nœud-arête} : à l'entraînement, +1 croisement ; dans l'affinage seulement, arêtes sur les nœuds 4,8 $\to$ 0,7\,px pour le même nombre de croisements.
 \end{itemize}
 \scriptsize\textcolor{gris}{1\,000 graphes en $500^2$, 100 en $1920\times1080$, affinage par lots.}
 \end{column}
@@ -972,21 +981,6 @@ nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
 \textcolor{gris}{\scriptsize sans croisement en plus}
 \end{frame}
 
-%---------------------------------------------------------------------
-\begin{frame}{L'affinage, de près}
-\centering
-\includegraphics[width=\textwidth]{affinage.png}
-
-\vspace{0.3cm}
-\begin{minipage}{0.92\textwidth}
-\small
-\begin{itemize}
-\setlength{\itemsep}{3pt}
-\item L'affinage ne déplace les nœuds que de \textbf{quelques pixels} : la forme ne change pas, d'où des planches de rendus presque identiques à l'échelle d'une slide.
-\item Mais il supprime les défauts de la taille d'un nœud : ici \textbf{16 défauts} (arêtes sur des nœuds, nœuds qui se touchent) \textbf{deviennent 0}.
-\end{itemize}
-\end{minipage}
-\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Essais : ce qu'on a essayé et abandonné}
@@ -1019,6 +1013,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \newcommand{\afaire}{\item[\textcolor{bleu}{\faSquare[regular]}]}
 \newcommand{\encours}{\item[\textcolor{orange}{\faMinusSquare[regular]}]}
 \newcommand{\fait}{\item[\textcolor{vert}{\faCheckSquare[regular]}]}
+\newcommand{\rejete}[1]{\item[\textcolor{rouge}{\faWindowClose[regular]}] \textcolor{gris}{\sout{#1}}}
 \scriptsize
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
@@ -1036,22 +1031,19 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \textbf{Modèle et loss}
 \begin{itemize}
 \setlength{\itemsep}{0pt}
-\fait Recettes de CoRe-GD : sans gain
 \encours Comprendre l'écart de stress restant
 \afaire Longueurs d'arêtes plus uniformes
 \fait Se passer du stress : le multi-niveaux
-\encours Marge de 6 px entre nœuds et arêtes
-\afaire Accélérer l'affinage d'un graphe seul
+\fait Écarter les nœuds des arêtes (affinage)
+\afaire Accélérer l'affinage (1\,s par graphe)
+\afaire Éviter les nœuds envoyés loin par la suppression des croisements
 \fait Apprendre de nos dessins à la main
 \fait Supprimer les croisements dans l'affinage
 \afaire Un modèle attentif aux arêtes
 \afaire Affiner le modèle selon nos préférences (RL)
 \end{itemize}
-
-
-
-\vspace{10pt}
-\scriptsize\textcolor{gris}{\textcolor{vert}{\faCheckSquare[regular]} fait \quad \textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{bleu}{\faSquare[regular]} à faire}
+\vspace{0pt}
+\scriptsize\textcolor{gris}{\textcolor{vert}{\faCheckSquare[regular]} fait \quad \textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{bleu}{\faSquare[regular]} à faire \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
 
 \end{column}
 \begin{column}{0.48\textwidth}
@@ -1078,6 +1070,16 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \setlength{\itemsep}{0pt}
 \afaire Démonstration
 \fait Code nettoyé et documenté
+\end{itemize}
+
+\vspace{2pt}
+\textbf{Essayé, rejeté}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\rejete{Recettes de CoRe-GD (rejeu, balises)}
+\rejete{Formes imposées, clusters, aire des faces}
+\rejete{Partir d'un dessin planaire}
+\rejete{Arêtes courbes (arcs, coudes)}
 \end{itemize}
 
 
