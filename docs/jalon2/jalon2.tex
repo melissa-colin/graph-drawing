@@ -37,7 +37,7 @@
 \subtitle{Jalon 2 : où en est le projet}
 \author{Melissa Colin \and Quentin Lopez \and Yani Haouchine}
 \institute{ENSEIRB-MATMECA 3A, projet semestriel \quad·\quad Encadrant : Romain Giot (LaBRI)}
-\date{6 novembre 2026}
+\date{18 décembre 2026}
 
 \begin{document}
 
@@ -289,6 +289,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \setlength{\itemsep}{3pt}
 \item Le softmax porte sur les \textbf{vraies colonnes} de l'image demandée (pareil pour les lignes) ; la position, moyenne de colonnes prises entre les marges, est \textbf{dans le cadre par construction}.
 \item Idées de LIIF (une image comme fonction des coordonnées, Chen et al. 2021) et des Fourier features (Tancik et al. 2020). Les coordonnées restent en pixels.
+\item Une \textbf{marge vide de 3\,\%} du plus petit côté de l'écran (au moins le rayon d'un nœud) : le dessin ne colle jamais au bord.
 \end{itemize}
 
 \scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch) ; 789\,k paramètres au lieu de 841\,k.}
@@ -597,49 +598,97 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{En option : des arêtes courbes}
-\centering
-\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=7pt}]
-  \node[nd] (a) at (0,0) {}; \node[nd] (b) at (8,0) {};
-  \draw[gris,dashed] (a) -- (b);
-  \foreach \t/\o in {2/0.9,4/0,6/-0.7} {
-    \draw[orange,-{Stealth[length=1.6mm]}] (\t,0) -- (\t,\o);
-    \fill[orange] (\t,\o) circle (2pt);
-  }
-  \draw[nuit,thick,rounded corners=10pt] (a) -- (2,0.9) -- (4,0) -- (6,-0.7) -- (b);
-  \node[font=\scriptsize,gris] at (2,-0.35) {1/4}; \node[font=\scriptsize,gris] at (4,-0.35) {1/2}; \node[font=\scriptsize,gris] at (6,0.3) {3/4};
-\end{tikzpicture}
+\begin{frame}{Apprendre de nos dessins à la main}
+\small On dessine à la main des graphes de test dans un petit outil (grille, aimant sur le centre de l'écran et dans le prolongement des arêtes, degré de chaque nœud affiché), puis on traduit ce qu'on fait en règles pour la loss, \textbf{une règle à la fois}.
 
 \vspace{0.3cm}
-\raggedright
-\small
-\begin{itemize}
-\setlength{\itemsep}{3pt}
-\item Chaque arête a \textbf{3 points de pli}, au quart, à la moitié et aux trois quarts. Le modèle choisit de combien écarter chacun : \textbf{0 = pas de pli}. Il choisit donc combien d'arêtes il plie, où, et de combien.
-\item L'écart est une \textbf{fraction de la longueur de l'arête} (au plus la moitié) : le même pli sur un petit écran et en 4K.
-\item Les métriques d'arêtes travaillent sur les morceaux d'arêtes (mêmes valeurs qu'avant pour une arête droite), et un \textbf{frein} pénalise la longueur en plus : une arête ne se plie que si ça aide.
-\end{itemize}
+\centering
+\begin{tikzpicture}[node distance=0.55cm,etape/.style={carte,text width=2.7cm,minimum height=1.25cm}]
+  \node[etape,fill=bleuclair,draw=bleu] (d) {\textbf{1. Dessiner}\\\scriptsize un graphe à la main};
+  \node[etape,right=of d] (r) {\textbf{2. Choisir}\\\scriptsize une idée du dessin};
+  \node[etape,right=of r] (l) {\textbf{3. Une règle}\\\scriptsize un terme de la loss};
+  \node[etape,right=of l,fill=orangeclair,draw=orange] (t) {\textbf{4. Comparer}\\\scriptsize à la version validée, sur 3 graines};
+  \draw[fleche] (d) -- (r); \draw[fleche] (r) -- (l); \draw[fleche] (l) -- (t);
+  \draw[fleche] (t.south) -- ++(0,-0.45) -| node[pos=0.25,below,font=\scriptsize,gris] {si c'est mieux au-delà du bruit : nouvelle base, graphe plus complexe} (d.south);
+\end{tikzpicture}
 
-\scriptsize\textcolor{gris}{Idée et première version : Quentin. Le routage après le dessin (recherche de détours, puis réseau qui l'imite) n'est pas gardé : lent, et les plis sont maintenant appris.}
+\vspace{0.55cm}
+\raggedright
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Comparaison honnête} : chaque version est entraînée 3 fois (graines 0, 1, 2) ; deux graines d'une même recette diffèrent déjà d'environ 0,5 croisement, c'est notre seuil de bruit.
+\item \textbf{Graphe par graphe} : on compte les graphes où la règle fait mieux, pareil ou moins bien, par taille de graphe.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{La loss : les règles de nos dessins}
+\begin{columns}[T]
+\begin{column}{0.235\textwidth}
+\centering
+\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+  \node[nd] (a) at (0,0) {}; \node[nd,fill=orange] (b) at (0.75,0.1) {}; \node[nd] (c) at (1.5,0) {};
+  \draw[nuit,thick] (a) -- (b) -- (c);
+  \draw[-{Stealth[length=1.4mm]},orange,thick] (0.75,0.06) -- (0.75,-0.04);
+\end{tikzpicture}}\\[6pt]
+\textbf{Chaînes droites}\\\scriptsize un nœud à 2 arêtes les met dans le prolongement l'une de l'autre
+\end{column}
+\begin{column}{0.235\textwidth}
+\centering
+\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+  \draw[orange,dashed] (0,0) circle (0.65);
+  \node[nd,minimum size=8pt,fill=nuit] (h) at (0,0) {};
+  \foreach \a in {90,210,330} { \node[nd] (n\a) at (\a:0.6) {}; \draw[nuit,thick] (h) -- (n\a); }
+  \node[nd,fill=gris!50] at (0.95,0.45) {};
+\end{tikzpicture}}\\[6pt]
+\textbf{Place autour des gros nœuds}\\\scriptsize pas d'autre nœud dans un disque qui grandit avec le degré
+\end{column}
+\begin{column}{0.235\textwidth}
+\centering
+\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+  \draw[orange,dashed] (0,-0.65) -- (0,0.65);
+  \node[nd,minimum size=8pt,fill=nuit] (l) at (-0.6,0) {}; \node[nd,minimum size=8pt,fill=nuit] (r) at (0.6,0) {};
+  \foreach \y in {-0.4,0.4} { \node[nd] (a\y) at (-1,\y) {}; \draw[nuit,thick] (l) -- (a\y); \node[nd] (b\y) at (1,\y) {}; \draw[nuit,thick] (r) -- (b\y); }
+  \draw[nuit,thick] (l) -- (r);
+\end{tikzpicture}}\\[6pt]
+\textbf{Gros nœuds symétriques}\\\scriptsize un seul au centre, deux de part et d'autre d'un axe quelconque
+\end{column}
+\begin{column}{0.235\textwidth}
+\centering
+\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+  \draw[orange,dashed] (0,0) ellipse (0.95 and 0.65);
+  \foreach \a in {0,60,...,300} \node[nd] (c\a) at ({0.95*cos(\a)},{0.65*sin(\a)}) {};
+  \draw[nuit,thick] (c0) -- (c60) -- (c120) -- (c180) -- (c240) -- (c300) -- (c0);
+  \node[nd] (m) at (0,0) {}; \draw[nuit,thick] (c60) -- (m) -- (c240);
+\end{tikzpicture}}\\[6pt]
+\textbf{Grand cycle sur l'ovale}\\\scriptsize le plus grand cycle autour, régulier, sur l'ovale de l'écran ; le reste dedans
+\end{column}
+\end{columns}
+
+\vspace{0.45cm}
+\small Chaque règle vient de nos dessins : on cherche le grand cycle qui fait le tour (la plus grande face d'un plongement planaire, ou le plus grand cycle trouvé sinon) et on y range les petites structures. Chaque règle pèse \textbf{50\,\%} de la structure (5 fois le dosage des autres termes).
+
+\scriptsize\textcolor{gris}{Essayés puis retirés : feuilles courtes par la loss (mieux en post-traitement), aire des faces, formes globales et par cluster, arêtes courbes (arcs, coudes).}
 \end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{La loss finale : trois étapes, trois dosages}
 \centering
 \resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[node distance=0.5cm,etape/.style={carte,text width=4.2cm,minimum height=3.3cm,align=left}]
+\begin{tikzpicture}[node distance=0.5cm,etape/.style={carte,text width=4.2cm,minimum height=3.6cm,align=left}]
   \node[etape,fill=bleuclair,draw=bleu] (p1) {\textbf{1. Entraînement}\\[2pt]
     \scriptsize 30 epochs, lr $2\cdot10^{-4}$\\[4pt]
     \footnotesize\textbf{Longueur idéale, espacement, place utilisée, multi-niveaux}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la structure d'abord. Tout mélanger dès le départ échoue (60 croisements).}};
   \node[etape,right=of p1] (p2) {\textbf{2. Fine-tuning}\\[2pt]
     \scriptsize 8 epochs, lr $10^{-4}$\\[4pt]
-    \footnotesize\textbf{+ chevauchements, croisements, angles, formes} (10\,\% chacun)\\[4pt]
+    \footnotesize\textbf{+ chevauchements, croisements, angles, formes} (10\,\% chacun) \textbf{+ les règles de nos dessins} (50\,\% chacune)\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
     \scriptsize par dessin, 25 pas d'Adam\\[4pt]
-    \footnotesize\textbf{La loss du fine-tuning}\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts de la taille d'un nœud, sans réentraîner.}};
+    \footnotesize\textbf{La loss du fine-tuning + suppression des croisements}, puis feuilles raccourcies\\[4pt]
+    \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts, sans réentraîner.}};
   \draw[fleche] (p1) -- (p2); \draw[fleche] (p2) -- (p3);
 \end{tikzpicture}}
 
@@ -659,36 +708,80 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \centering
 \scriptsize
 \setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{0.9}
+\renewcommand{\arraystretch}{0.78}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 \textbf{Terme} & \textbf{1. Entraînement} & \textbf{2. Fine-tuning et 3. affinage} & \textbf{Poids équilibré} \\
 \midrule
 Longueur idéale, espacement, place utilisée & 1 & 1 & -- \\
 Multi-niveaux & 1 & 1 & -- \\
-Nœuds superposés & 0 & 0,00183 & 0,0183 \\
-Arêtes superposées & 0 & 0,000602 & 0,00602 \\
-Angles entre arêtes & 0 & 0,105 & 1,05 \\
-Croisements & 0 & 0,000063 & 0,00063 \\
-Croisements anticipés & 0 & 0,000332 & 0,00332 \\
-Angles de croisement & 0 & 0,00581 & 0,0581 \\
-Arête sur un nœud & 0 & 0,000717 & 0,00717 \\
-Alignement & 0 & 0,0578 & 0,578 \\
-Diagonales à 45° & 0 & 0,0957 & 0,957 \\
-Symétrie & 0 & 0,256 & 2,56 \\
-Frein des plis (option arêtes courbes) & 0 & 0,5 & -- \\
+Nœuds superposés & 0 & 0,00240 & 0,0240 \\
+Arêtes superposées & 0 & 0,000831 & 0,00831 \\
+Angles entre arêtes & 0 & 0,154 & 1,54 \\
+Croisements & 0 & 0,000107 & 0,00107 \\
+Croisements anticipés & 0 & 0,000523 & 0,00523 \\
+Angles de croisement & 0 & 0,00776 & 0,0776 \\
+Arête sur un nœud & 0 & 0,000945 & 0,00945 \\
+Alignement & 0 & 0,0784 & 0,784 \\
+Diagonales à 45° & 0 & 0,147 & 1,47 \\
+Symétrie & 0 & 0,477 & 4,77 \\
+\midrule
+Chaînes droites & 0 & 1,06 & 2,13 \\
+Place autour des gros nœuds & 0 & 0,477 & 0,954 \\
+Gros nœuds symétriques & 0 & 0,270 & 0,541 \\
+Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
 \bottomrule
 \end{tabular}
 
-\vspace{0.15cm}
+\vspace{0.05cm}
 \begin{minipage}{0.94\textwidth}
-\footnotesize
+\scriptsize
 \begin{itemize}
-\setlength{\itemsep}{1pt}
+\setlength{\itemsep}{0pt}
 \item \textbf{Poids équilibré} : le terme pèse autant que la loss de l'étape 1, en moyenne sur ses dessins (DeepGD).
-\item \textbf{Coefficient = 10\,\% du poids équilibré} : chaque terme pèse environ 10\,\% de la structure. Les coefficients diffèrent seulement à cause des unités.
+\item \textbf{Coefficient = 10\,\% du poids équilibré} (50\,\% pour les règles de nos dessins) : chaque terme pèse environ 10\,\% de la structure. Les coefficients diffèrent seulement à cause des unités.
 \end{itemize}
 \end{minipage}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{L'affinage : enlever les croisements, raccourcir les feuilles}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\textbf{Suppression des croisements}
+
+\vspace{4pt}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \node[nd] (a) at (0,0) {}; \node[nd] (b) at (1.6,1.1) {};
+  \node[nd] (c) at (0,1.1) {}; \node[nd,fill=orange] (d) at (1.6,0) {};
+  \draw[nuit,thick] (a) -- (b); \draw[nuit,thick] (c) -- (d);
+  \node[nd,fill=orange!40] (d2) at (0.55,1.75) {};
+  \draw[orange,thick,dashed] (c) -- (d2);
+  \draw[-{Stealth[length=2mm]},orange,thick,bend right=30] (d) to (d2);
+\end{tikzpicture}
+
+\raggedright
+\footnotesize Pendant l'affinage, tous les 8 pas puis à la fin : chaque nœud d'une arête qui croise essaie 48 places (24 près de lui ou de ses voisins, 24 n'importe où sur l'écran) et prend celle où ses arêtes croisent le moins, si c'est moins qu'avant et loin des autres nœuds et arêtes (déplacement de sommets, Radermacher et al.\ 2019).
+\end{column}
+\begin{column}{0.46\textwidth}
+\textbf{Feuilles raccourcies}
+
+\vspace{4pt}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \node[nd,fill=nuit,minimum size=8pt] (h) at (0,0) {};
+  \node[nd,fill=gris!40] (f) at (1.8,0.6) {};
+  \node[nd,fill=orange] (g) at (0.66,0.22) {};
+  \draw[gris!60,thick,dashed] (g) -- (f); \draw[nuit,thick] (h) -- (g);
+  \draw[nuit,thick] (h) -- (-0.8,0.8); \draw[nuit,thick] (h) -- (-0.7,-0.7);
+\end{tikzpicture}
+
+\vspace{14pt}
+\raggedright
+\footnotesize À la fin, chaque feuille (un nœud à une arête) glisse vers son voisin sur la même droite, jusqu'à 35\,\% de la longueur idéale, comme dans nos dessins. La nouvelle arête est un morceau de l'ancienne : \textbf{aucun croisement en plus}, par construction.
+\end{column}
+\end{columns}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -717,23 +810,23 @@ Frein des plis (option arêtes courbes) & 0 & 0,5 & -- \\
  & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
 \midrule
 Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-Notre modèle & 0,097 & 29,6 & \textbf{0\,\%} && 789\,k & 44 ms & 2 Mo \\
-Notre modèle + affinage & 0,097 & 29,3 & \textbf{0\,\%} && 789\,k & 621 ms & 2 Mo \\
+Notre modèle & 0,099 & 24,2 & \textbf{0\,\%} && 789\,k & 49 ms & 2 Mo \\
+Notre modèle + affinage & 0,117 & \textbf{20,9} & \textbf{0\,\%} && 789\,k & 960 ms & 2 Mo \\
 \midrule
-Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{35 ms} & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 38 ms & 6 Mo \\
-CoRe-GD & \textbf{0,059} & \textbf{29,0} & \textbf{0\,\%} && 930\,k & 61 ms & 2 Mo \\
+Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{37 ms} & -- \\
+DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 39 ms & 6 Mo \\
+CoRe-GD & \textbf{0,059} & 29,1 & \textbf{0\,\%} && 930\,k & 65 ms & 2 Mo \\
 \bottomrule
 \end{tabular}}
 
-\vspace{0.2cm}
+\vspace{0.1cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\small\textbf{Sans stress dans la loss}, on fait autant de croisements que les méthodes qui l'optimisent. Notre stress est plus haut : c'est normal, on ne l'optimise plus. L'affinage est plus lent (multi-niveaux, plus de termes).};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{28\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage est lent (suppression des croisements) : à accélérer.};
 \end{tikzpicture}
 
 \vspace{0.1cm}
 \begin{minipage}{0.96\textwidth}
-\scriptsize\textcolor{gris}{1\,000 graphes de test de Rome. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026). Temps d'un graphe à la fois, prétraitement compris, RTX 3060.}
+\scriptsize\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements (graines 0, 1, 2). Stress : \emph{scale-normalized stress} (Ahmed et al., 2026). Temps d'un graphe à la fois, prétraitement compris, RTX 3060.}
 \end{minipage}
 \end{frame}
 
@@ -749,12 +842,12 @@ CoRe-GD & \textbf{0,059} & \textbf{29,0} & \textbf{0\,\%} && 930\,k & 61 ms & 2 
  & \textbf{d'arêtes} $\downarrow$ & \textbf{préservé} $\uparrow$ & \textbf{croisement} $\downarrow$ & \textbf{d'aspect} $\uparrow$ & \textbf{angulaire} $\uparrow$ & \textbf{des sommets} $\uparrow$ \\
 \midrule
 Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
-Notre modèle & 0,196 & 0,336 & 0,520 & \textbf{0,897} & 0,216 & \textbf{0,089} \\
-Notre modèle + affinage & 0,196 & 0,323 & \textbf{0,485} & 0,896 & \textbf{0,239} & 0,079 \\
+Notre modèle & 0,311 & \textbf{0,459} & 0,528 & 0,837 & 0,173 & \textbf{0,071} \\
+Notre modèle + affinage & 0,458 & 0,445 & \textbf{0,460} & \textbf{0,849} & 0,194 & 0,049 \\
 \midrule
 Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
-DeepGD & 0,190 & 0,427 & 0,610 & 0,739 & 0,158 & 0,039 \\
-CoRe-GD & \textbf{0,164} & \textbf{0,428} & 0,560 & 0,746 & 0,218 & 0,052 \\
+DeepGD & 0,190 & 0,427 & 0,611 & 0,738 & 0,158 & 0,039 \\
+CoRe-GD & \textbf{0,163} & 0,427 & 0,560 & 0,745 & \textbf{0,217} & 0,052 \\
 \bottomrule
 \end{tabular}}
 
@@ -764,10 +857,44 @@ CoRe-GD & \textbf{0,164} & \textbf{0,428} & 0,560 & 0,746 & 0,218 & 0,052 \\
 \begin{itemize}
 \setlength{\itemsep}{2pt}
 \item Mesures de qualité de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD (Wang et al., 2021, 2023). Elles ignorent la taille du dessin : comparaison équitable.
-\item \textbf{Meilleurs sur 4 des 6} : angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution angulaire, résolution des sommets (nœuds bien espacés).
-\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes et le voisinage préservé : la forme globale, que le stress donnait.
+\item \textbf{Meilleurs sur 4 des 6} : voisinage préservé, angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution des sommets (modèle seul).
+\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes : voulu en partie, nos feuilles sont courtes et nos chaînes droites. L'affinage rapproche les feuilles de leur voisin, d'où une résolution des sommets plus basse.
 \end{itemize}
 \end{minipage}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Résultats : nos règles et la suppression des croisements}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Croisements (3 graines) & $500^2$ & $1920\times1080$ \\
+\midrule
+Base, affinage simple & 24,4 & -- \\
++ règles de nos dessins & 23,5 & 19,8 \\
+\textbf{+ suppression des croisements} & \textbf{20,3} & \textbf{14,9} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Chaque version est entraînée 3 fois : l'écart entre deux graines (0,5) est le bruit. Les 3 graines du cycle sur l'ovale battent les 3 de la base.
+\item La suppression des croisements n'en ajoute jamais, par construction.
+\item \textbf{Écart nœud-arête} : arêtes sur les nœuds 4,8 $\to$ 0,8\,px, mais +1 croisement sur les 3 graines : pas gardé.
+\end{itemize}
+\scriptsize\textcolor{gris}{1\,000 graphes en $500^2$, 100 en $1920\times1080$, affinage par lots.}
+\end{column}
+\begin{column}{0.51\textwidth}
+\centering
+\includegraphics[width=\textwidth]{dessins_final.png}
+
+\scriptsize\textcolor{gris}{Nos dessins à la main et la version finale, $1920\times1080$. Le grand cycle n'est pas encore autour comme à la main.}
+\end{column}
+\end{columns}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -787,7 +914,7 @@ croisements & 24,4 & 25,8 & 25,7 & 25,4 & 25,4 & 25,9 \\
 \end{tabular}}
 
 \vspace{0.1cm}
-\scriptsize\textcolor{gris}{100 graphes de test par taille. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille.}
+\scriptsize\textcolor{gris}{100 graphes de test par taille, modèle d'avant les règles de nos dessins. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -822,7 +949,7 @@ Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
 \end{itemize}
 \end{minipage}
 
-\scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage.}
+\scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage d'avant la suppression des croisements.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -843,37 +970,6 @@ nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
 \end{tabular}
 \quad
 \textcolor{gris}{\scriptsize sans croisement en plus}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Résultats : les arêtes courbes}
-\centering
-\includegraphics[width=0.7\textwidth]{aretes_courbes.png}
-
-\vspace{0.15cm}
-\begin{columns}[T]
-\begin{column}{0.46\textwidth}
-\footnotesize
-\begin{tabular}{@{}l c c@{}}
-\toprule
-$1920\times1080$, 100 graphes & droites & courbes \\
-\midrule
-croisements & 25,4 & 26,0 \\
-arête sur nœud (px) & 0,54 & \textbf{0,14} \\
-résolution angulaire & 0,56 & \textbf{0,72} \\
-arêtes pliées & 0\,\% & 72\,\% \\
-\bottomrule
-\end{tabular}
-\end{column}
-\begin{column}{0.5\textwidth}
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item Autant de croisements, beaucoup moins d'arêtes sur des nœuds, de meilleurs angles.
-\item Mais \textbf{70\,\% des arêtes plient}, souvent en vague : en option pour l'instant.
-\end{itemize}
-\end{column}
-\end{columns}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -906,7 +1002,10 @@ Forces écran seules, sans multi-niveaux & dessins repliés, 39,5 croisements \\
 Tout entraîner d'un coup, sans phases & 60 croisements \\
 Grille, densité, voisinage & presque aucun effet \\
 Recettes de CoRe-GD (rejeu, balises) & dans le bruit, ou moins bon \\
-Routage après le dessin (recherche, réseau) & lent ; les plis sont maintenant appris par le modèle \\
+Arêtes courbes (arcs, coudes) & plus de croisements : 26,8 (arcs) et 25,2 (coudes) contre 23,9 en droit \\
+Formes imposées (contour, clusters) & effet faible, ou brouillon selon les graphes \\
+Aire des faces, cycle sur l'ovale plus lourd & dans le bruit \\
+Partir d'un dessin planaire sans croisement & 0 croisement, mais des dessins illisibles \\
 Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
 \bottomrule
 \end{tabular}
@@ -943,6 +1042,8 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \fait Se passer du stress : le multi-niveaux
 \encours Marge de 6 px entre nœuds et arêtes
 \afaire Accélérer l'affinage d'un graphe seul
+\fait Apprendre de nos dessins à la main
+\fait Supprimer les croisements dans l'affinage
 \afaire Un modèle attentif aux arêtes
 \afaire Affiner le modèle selon nos préférences (RL)
 \end{itemize}
@@ -957,7 +1058,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \textbf{Rendu à l'écran}
 \begin{itemize}
 \setlength{\itemsep}{0pt}
-\fait Arêtes courbes, qui contournent les nœuds
+\fait Une marge de 3\,\% au bord de l'écran
 \afaire Des couleurs pour les nœuds et les arêtes
 \fait Une taille d'image variable
 \afaire Nœuds de tailles variées, étiquettes de texte
@@ -987,6 +1088,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 
 
 \end{frame}
+
 
 
 %---------------------------------------------------------------------
