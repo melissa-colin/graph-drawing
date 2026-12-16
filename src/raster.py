@@ -80,34 +80,3 @@ def draw_edge(canvas, a, b, w, color="black"):
     m = w / 2 + 1
     box = (min(a[0], b[0]) - m, max(a[0], b[0]) + m, min(a[1], b[1]) - m, max(a[1], b[1]) + m)
     _draw(canvas, box, lambda X, Y: edge_coverage(X, Y, a, b, w), color)
-
-
-# Curved edges (Quentin): an edge through its waypoints, corners rounded by quadratic Bézier curves.
-def rounded_path(points, d, n=12):
-    """Points of the broken line `points`, each corner replaced by a quadratic Bézier curve that starts
-    and ends d pixels before and after it (less if a piece is shorter than 2 d), in n small segments."""
-    points = [np.asarray(p, dtype=np.float64) for p in points]
-    if d <= 0 or len(points) < 3:
-        return points
-    t = np.linspace(0.0, 1.0, n + 1)[:, None]
-    out = [points[0]]
-    for prev, p, nxt in zip(points, points[1:], points[2:]):
-        v1, v2 = prev - p, nxt - p
-        l1, l2 = np.hypot(*v1), np.hypot(*v2)
-        if l1 < 1e-9 or l2 < 1e-9:  # two points at the same place: no corner
-            out.append(p)
-            continue
-        cut = min(d, l1 / 2, l2 / 2)
-        a, b = p + v1 / l1 * cut, p + v2 / l2 * cut
-        out.extend((1 - t) ** 2 * a + 2 * t * (1 - t) * p + t ** 2 * b)
-    out.append(points[-1])
-    return out
-
-
-def draw_path(canvas, points, w, d, color="black"):
-    """Edge of width w through `points`, corners rounded over d pixels."""
-    path = rounded_path(points, d)
-    for a, b in zip(path, path[1:]):
-        draw_edge(canvas, a, b, w, color)
-    for p in path[1:-1]:  # fill the small gaps between the flat ends of consecutive pieces
-        draw_node(canvas, p, w / 2, color)

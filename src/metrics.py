@@ -8,9 +8,10 @@ product of their coverages.
 """
 import math
 
+import networkx as nx
 import torch
 from torch_geometric.data import Data
-from data import Layout
+from data import Layout, frame_margin
 
 SOFTNESS = 0.5  # width of the soft border of the shapes, in pixels
 MARGIN = SOFTNESS * math.log(99)  # beyond this distance outside a shape, its coverage is below 1 %
@@ -140,29 +141,18 @@ def node_overlaps(layout, graph):
     return _overlap(x0, y0, x1, y1, disk(pi, ri), disk(pj, rj), pos) / num_graphs
 
 
-
-
-# Curved edges (waypoints, idea and first version by Quentin): an edge is the broken line source ->
-# waypoints -> target. The edge metrics work on its straight pieces (segments) instead of on the edges.
 def segments(layout, graph):
-    """Straight pieces of the edges: one per straight edge, K + 1 per edge with layout.waypoints (E, K, 2).
-    Returns their ends a, b (S, 2) (with gradient), the edge of each one (S,), its rank along its edge (S,),
-    and the node at each end (S,), -1 at a waypoint."""
+    """The edges as segments: their ends a, b (E, 2) (with gradient), the index of each edge (E,), a rank
+    (E,, all 0: one piece per edge) and the node at each end (E,), as the edge metrics read them."""
     pos = layout.positions
     u, v = graph.edge_index.to(pos.device)
-    k = 0 if layout.waypoints is None else layout.waypoints.shape[1]
-    path = pos[u][:, None] if k == 0 else torch.cat((pos[u][:, None], layout.waypoints), dim=1)
-    path = torch.cat((path, pos[v][:, None]), dim=1)  # (E, K + 2, 2)
-    a, b = path[:, :-1].reshape(-1, 2), path[:, 1:].reshape(-1, 2)
-    edge = torch.arange(u.numel(), device=pos.device).repeat_interleave(k + 1)
-    rank = torch.arange(k + 1, device=pos.device).repeat(u.numel())
-    none = torch.full_like(edge, -1)
-    return a, b, edge, rank, torch.where(rank == 0, u[edge], none), torch.where(rank == k, v[edge], none)
+    edge = torch.arange(u.numel(), device=pos.device)
+    return pos[u], pos[v], edge, torch.zeros_like(edge), u, v
 
 
 def _touching(edge, rank, start, end):
-    """(S, S): two segments that touch by construction (their contact is not a defect): an end on the same
-    node, or the same or consecutive pieces of one edge. For straight edges: the edges with a common node."""
+    """(E, E): two edges that touch by construction (their contact is not a defect): the same edge, or a
+    common node."""
     same = lambda x, y: (x[:, None] == y[None, :]) & (x[:, None] >= 0)
     node = same(start, start) | same(start, end) | same(end, start) | same(end, end)
     return node | ((edge[:, None] == edge[None, :]) & ((rank[:, None] - rank[None, :]).abs() <= 1))
@@ -252,8 +242,8 @@ def _side(a, b, p):
 
 
 def _crossing_pairs(layout, graph):
-    """Ends a, b (S, 2) of the segments, and the pairs (i, j) of segments of a same graph that cross
-    (segments that touch by construction excluded: for straight edges, the edges with a common node)."""
+    """Ends a, b (E, 2) of the edges, and the pairs (i, j) of edges of a same graph that cross (edges with a
+    common node excluded)."""
     pos = layout.positions
     node_graph_index, _ = node_graph(graph, pos.device)
     a, b, edge, rank, start, end = segments(layout, graph)
@@ -266,7 +256,7 @@ def _crossing_pairs(layout, graph):
 
 
 def edge_crossings(layout, graph):
-    """For each pair of crossing edges (pieces of edges, for curved ones), the smallest move of one end
+    """For each pair of crossing edges, the smallest move of one end
     that uncrosses them (its distance to the line of the other one), summed. Its gradient pushes that end
     to the other side."""
     a, b, i, j = _crossing_pairs(layout, graph)
@@ -292,9 +282,7 @@ def edge_angles(layout, graph):
     src = torch.cat((u, v))  # each edge from both ends
     degree = torch.bincount(src, minlength=n)
     has_angle = degree >= 2
-    # an edge leaves its node toward its first waypoint (curved edge) or toward its other end
-    toward = pos[torch.cat((v, u))] if layout.waypoints is None else torch.cat((layout.waypoints[:, 0], layout.waypoints[:, -1]))
-    vec = toward - pos[src]
+    vec = pos[torch.cat((v, u))] - pos[src]
     valid = vec.detach().norm(dim=1) > 1e-6  # a zero-length edge has no direction
     vec = torch.where(valid[:, None], vec, vec.new_tensor([1.0, 0.0]))
     angle = torch.atan2(vec[:, 1], vec[:, 0])
@@ -321,9 +309,9 @@ def edge_angles(layout, graph):
 
 def ideal_length(layout, graph, node_graph_index, num_graphs, like):
     """Ideal edge length of each graph, in pixels: sqrt(free area of the image / number of nodes)."""
-    radius = per_graph(graph.node_size.to(device=like.device, dtype=like.dtype), node_graph_index, num_graphs, "amax")
+    m = frame_margin(layout.width, layout.height)  # the free area: the image without its border
     nodes = per_graph(torch.ones_like(node_graph_index, dtype=like.dtype), node_graph_index, num_graphs, "sum")
-    return torch.sqrt((layout.width - 2 * radius) * (layout.height - 2 * radius) / nodes)
+    return torch.sqrt((layout.width - 2 * m) * (layout.height - 2 * m) / nodes)
 
 
 def edge_lengths(layout, graph):
@@ -352,15 +340,15 @@ def node_spacing(layout, graph):
 
 
 def space_usage(layout, graph):
-    """Our metric: unused part of the width and of the height of the image, squared, summed (0 when the
-    drawing goes from side to side both ways)."""
+    """Our metric: unused part of the width and of the height of the image (without its border), squared,
+    summed (0 when the drawing goes from side to side both ways)."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    radius = per_graph(graph.node_size.to(device=pos.device, dtype=pos.dtype), node_graph_index, num_graphs, "amax")
+    m = frame_margin(layout.width, layout.height)  # the nodes stay out of the border
     total = pos.new_zeros(())
     for k, size in ((0, layout.width), (1, layout.height)):
         span = per_graph(pos[:, k], node_graph_index, num_graphs, "amax") - per_graph(pos[:, k], node_graph_index, num_graphs, "amin")
-        total = total + (torch.relu(1 - span / (size - 2 * radius)) ** 2).mean()
+        total = total + (torch.relu(1 - span / (size - 2 * m)) ** 2).mean()
     return total
 
 
@@ -402,7 +390,7 @@ def octilinear(layout, graph):
     1 half-way between."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    a, b, edge, _, _, _ = segments(layout, graph)  # each piece of a curved edge counts
+    a, b, edge, _, _, _ = segments(layout, graph)
     d = b - a
     square = (d ** 2).sum(dim=1).clamp_min(1e-9)
     sin2 = 2 * d[:, 0] * d[:, 1] / square  # sin(2 theta)
@@ -435,6 +423,209 @@ def symmetry(layout, graph, axes=4):
         value = per_graph((d / ell[node_graph_index]) ** 2, node_graph_index, num_graphs, "sum") / nodes
         best = value if best is None else torch.minimum(best, value)
     return best.mean()
+
+
+# ---------------------------------------------------------------------------------------------- the cycle on the oval
+# Melissa's drawings: a large cycle around everything, on the oval that fills the screen, the rest inside, as
+# in Tutte's drawings (Tutte, "How to Draw a Graph", Proc. London Math. Soc. 1963). For a planar graph the
+# cycle is the border of the largest face; otherwise the longest cycle of a cycle basis, grown while adding
+# another basis cycle (symmetric difference) still gives one cycle (the longest cycle is hard to find).
+_CYCLES = {}  # graph name -> nodes of its largest cycle found, in order
+
+
+def _outer_cycle(g):
+    """The cycle to put around the drawing. For a planar graph, the largest face of a planar embedding (its
+    border is a cycle that leaves everything else on one side: drawn inside, nothing crosses it); for the
+    others, the largest cycle found. Nodes in order."""
+    planar, emb = nx.check_planarity(g)
+    if not planar:
+        return _largest_cycle(g)
+    core = set(nx.k_core(g, 2).nodes())
+    seen, best = set(), []
+    for u, v in emb.edges():
+        if (u, v) in seen:
+            continue
+        ring = []
+        for a in emb.traverse_face(u, v, mark_half_edges=seen):  # the walk, without the trees hanging on it
+            if a in core and a not in ring:
+                ring.append(a)
+        if len(ring) > len(best):
+            best = ring
+    return best
+
+
+def _largest_cycle(g):
+    def edges(c):
+        return {frozenset((c[i], c[(i + 1) % len(c)])) for i in range(len(c))}
+    basis = nx.cycle_basis(g)
+    if not basis:
+        return []
+    best = edges(max(basis, key=len))
+    grown = True
+    while grown:
+        grown = False
+        for c in basis:
+            other = best ^ edges(c)
+            if len(other) > len(best):
+                h = nx.Graph([tuple(e) for e in other])
+                if nx.is_connected(h) and all(d == 2 for _, d in h.degree()):
+                    best, grown = other, True
+    h = nx.Graph([tuple(e) for e in best])
+    return [u for u, _ in nx.find_cycle(h)]  # its nodes in order
+
+
+def cycle_nodes(graph, device):
+    """Nodes of the largest cycle of each graph (M,), in order, and the graph of each one (M,)."""
+    index, _ = node_graph(graph, device)
+    names = graph.name if isinstance(graph.name, list) else [graph.name]
+    index_cpu = index.cpu()
+    u, v = graph.edge_index.cpu()
+    nodes, owner = [], []
+    for k, name in enumerate(names):
+        first = int((index_cpu == k).nonzero()[0, 0])
+        if name not in _CYCLES:
+            mask = index_cpu[u] == k
+            g = nx.Graph(zip((u[mask] - first).tolist(), (v[mask] - first).tolist()))
+            _CYCLES[name] = _outer_cycle(g)
+        nodes += [first + n for n in _CYCLES[name]]
+        owner += [k] * len(_CYCLES[name])
+    return torch.tensor(nodes, dtype=torch.long, device=device), torch.tensor(owner, dtype=torch.long, device=device)
+
+
+def _middle(points, index, count):
+    """Middle of the box of each group of points (count, 2)."""
+    return torch.stack([(per_graph(points[:, k], index, count, "amax") + per_graph(points[:, k], index, count, "amin")) / 2
+                        for k in (0, 1)], dim=1)
+
+
+def _screen(points, width, height):
+    """Half of the free frame (2,): in these units the free frame is [-1, 1]^2."""
+    return points.new_tensor([width, height]) / 2 - frame_margin(width, height)
+
+
+def oval_cycle(layout, graph, inside_gap=0.08):
+    """Melissa's drawing: a large cycle (_outer_cycle) around everything, on the oval that fills the screen
+    (a circle on a square screen), in order and evenly spaced, and the rest of the graph inside (crossings,
+    if any, stay inside). In the coordinates where the free frame is [-1, 1]^2, centred on the screen:
+    - on the oval: mean of (r - 1)^2 over the nodes of the cycle;
+    - in order: consecutive nodes turn the same way by 2 pi / length, mean of (angle - that)^2;
+    - inside: the other nodes at r <= 1 - inside_gap, mean of relu(r - (1 - inside_gap))^2.
+    Mean over the graphs with a cycle of at least 4 nodes."""
+    pos = layout.positions
+    index, num_graphs = node_graph(graph, pos.device)
+    nodes, owner = cycle_nodes(graph, pos.device)
+    if nodes.numel() == 0:
+        return pos.new_zeros(())
+    q = (pos - pos.new_tensor([layout.width / 2, layout.height / 2])) / _screen(pos, layout.width, layout.height)
+    r, theta = q.norm(dim=1), torch.atan2(q[:, 1], q[:, 0])
+    length = per_graph(torch.ones_like(r[nodes]), owner, num_graphs, "sum")
+    on = per_graph((r[nodes] - 1) ** 2, owner, num_graphs, "sum") / length.clamp_min(1)
+    following = torch.arange(1, nodes.numel() + 1, device=pos.device)
+    last = torch.cat((owner[1:] != owner[:-1], owner.new_ones(1, dtype=torch.bool)))
+    start = torch.zeros(num_graphs, dtype=torch.long, device=pos.device).scatter_reduce(
+        0, owner, torch.arange(nodes.numel(), device=pos.device), reduce="amin", include_self=False)
+    following = torch.where(last, start[owner], following)
+    turn = torch.remainder(theta[nodes[following]] - theta[nodes] + math.pi, 2 * math.pi) - math.pi
+    way = torch.sign(per_graph(turn.detach(), owner, num_graphs, "sum"))
+    order = per_graph((turn - way[owner] * 2 * math.pi / length[owner]) ** 2, owner, num_graphs, "sum") / length.clamp_min(1)
+    on_cycle = torch.zeros_like(r, dtype=torch.bool)
+    on_cycle[nodes] = True
+    count = per_graph((~on_cycle).to(r.dtype), index, num_graphs, "sum")
+    inside = per_graph(torch.relu(r - (1 - inside_gap)) ** 2 * ~on_cycle, index, num_graphs, "sum") / count.clamp_min(1)
+    has = length >= 4
+    return ((on + order + inside) * has).sum() / has.sum().clamp_min(1)
+
+
+# ---------------------------------------------------------------------------------------------- Melissa's hand drawing
+# Rules taken from how Melissa draws a graph by hand: the chains drawn straight (a node with two edges in
+# the middle of a straight line), room around the nodes of highest degree, and these placed symmetrically.
+
+def _degree(graph, n, device):
+    u, v = graph.edge_index.to(device)
+    return torch.bincount(torch.cat((u, v)), minlength=n)
+
+
+def straight_chains(layout, graph):
+    """Nodes with two edges: (1 + cos of the angle between them) / 2, 0 when they make a straight line,
+    mean over these nodes."""
+    pos = layout.positions
+    n = pos.shape[0]
+    u, v = graph.edge_index.to(pos.device)
+    degree = _degree(graph, n, pos.device)
+    middle = degree == 2
+    if not middle.any():
+        return pos.new_zeros(())
+    src, dst = torch.cat((u, v)), torch.cat((v, u))
+    keep = middle[src]
+    src, dst = src[keep], dst[keep]
+    order = src.argsort(stable=True)  # the two edges of each node, one after the other
+    src, dst = src[order], dst[order]
+    a = pos[dst[0::2]] - pos[src[0::2]]
+    b = pos[dst[1::2]] - pos[src[1::2]]
+    cos = (a * b).sum(dim=1) / (a.norm(dim=1) * b.norm(dim=1)).clamp_min(1e-6)
+    return ((1 + cos) / 2).mean()
+
+
+def _hubs(graph, index, num_graphs, degree, hubs=4):
+    """The (at most) `hubs` nodes of highest degree of each graph, degree 3 or more: (nodes, graph of each)."""
+    nodes, owner = [], []
+    for k in range(num_graphs):
+        mine = (index == k).nonzero()[:, 0]
+        top = mine[degree[mine].argsort(descending=True)[:hubs]]
+        top = top[degree[top] >= 3]
+        nodes.append(top)
+        owner.append(torch.full_like(top, k))
+    return torch.cat(nodes), torch.cat(owner)
+
+
+def hub_space(layout, graph):
+    """Room around the nodes of highest degree (_hubs): a node that is not one of its neighbours, closer than
+    R = l sqrt(degree / 3) (l the ideal length, so more room for more edges), costs (1 - distance / R)^2.
+    Its own neighbours may stay close (short legs, chains). Mean over the hubs."""
+    pos = layout.positions
+    index, num_graphs = node_graph(graph, pos.device)
+    degree = _degree(graph, pos.shape[0], pos.device)
+    hubs, owner = _hubs(graph, index, num_graphs, degree)
+    if hubs.numel() == 0:
+        return pos.new_zeros(())
+    ell = ideal_length(layout, graph, index, num_graphs, pos)
+    room = ell[owner] * (degree[hubs].to(pos.dtype) / 3).sqrt().clamp_min(1)
+    dist = torch.cdist(pos[hubs], pos)
+    other = (index[None, :] == owner[:, None]) & (torch.arange(pos.shape[0], device=pos.device)[None, :] != hubs[:, None])
+    u, v = graph.edge_index.to(pos.device)
+    adjacent = torch.zeros(pos.shape[0], pos.shape[0], dtype=torch.bool, device=pos.device)
+    adjacent[u, v] = adjacent[v, u] = True
+    other = other & ~adjacent[hubs]
+    return ((torch.relu(1 - dist / room[:, None]) ** 2) * other).sum() / hubs.numel()
+
+
+def hub_symmetry(layout, graph, axes=8):
+    """The nodes of highest degree (_hubs) placed symmetrically: their mean at the middle of the drawing, and
+    each one mirrored about an axis through the middle (any of `axes` directions, the best one) lands on a
+    hub. One hub goes to the middle, two face each other, three make a triangle with one on the axis...
+    In ideal lengths, squared, mean over the graphs."""
+    pos = layout.positions
+    index, num_graphs = node_graph(graph, pos.device)
+    degree = _degree(graph, pos.shape[0], pos.device)
+    hubs, owner = _hubs(graph, index, num_graphs, degree)
+    if hubs.numel() == 0:
+        return pos.new_zeros(())
+    ell = ideal_length(layout, graph, index, num_graphs, pos)
+    middle = _middle(pos, index, num_graphs)
+    q = (pos[hubs] - middle[owner]) / ell[owner, None]
+    count = per_graph(torch.ones_like(q[:, 0]), owner, num_graphs, "sum").clamp_min(1)
+    mean = torch.stack([per_graph(q[:, k], owner, num_graphs, "sum") for k in (0, 1)], dim=1) / count[:, None]
+    centered = (mean ** 2).sum(dim=1)
+    other_graph = owner[:, None] != owner[None, :]
+    best = None
+    for k in range(axes):
+        c, s_ = math.cos(2 * math.pi * k / axes), math.sin(2 * math.pi * k / axes)  # reflection about the axis of angle pi k / axes
+        mirror = torch.stack((c * q[:, 0] + s_ * q[:, 1], s_ * q[:, 0] - c * q[:, 1]), dim=1)
+        d = torch.cdist(mirror, q).masked_fill(other_graph, float("inf")).min(dim=1).values
+        value = per_graph(d ** 2, owner, num_graphs, "sum") / count
+        best = value if best is None else torch.minimum(best, value)
+    has = per_graph(torch.ones_like(q[:, 0]), owner, num_graphs, "sum") > 0
+    return ((centered + best) * has).sum() / has.sum().clamp_min(1)
 
 
 # ---------------------------------------------------------------------------------------------- without stress: global structure
@@ -489,7 +680,7 @@ def near_crossings(layout, graph):
     apart, so a tangle can be undone a little at a time."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    start, end, edge, rank, start_node, end_node = segments(layout, graph)  # pieces of the edges
+    start, end, edge, rank, start_node, end_node = segments(layout, graph)
     edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)][edge]
     m = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph] / 4
     with torch.no_grad():
@@ -506,23 +697,25 @@ def near_crossings(layout, graph):
     return (torch.relu(1 - dist / m[i]) ** 2).sum() / num_graphs
 
 
-def bends(layout, graph):
-    """Extra length of the curved edges: mean over the edges of length of the broken line / straight length
-    - 1, 0 for a straight edge. A brake: an edge only bends when another metric gains more (Quentin's
-    edge_length). The straight length is detached: it pulls the waypoints back to the segment, it does not
-    push the nodes apart."""
+def node_edge_gap(layout, graph):
+    """Nodes kept away from the edges that do not touch them (Melissa): a node closer than m = l / 4 (l the
+    ideal length) to such an edge costs (1 - d / m)^2, d the distance from its centre to the edge. Sum over
+    these pairs, mean over the graphs. Unlike edge_node_overlaps, it acts before the edge touches the node."""
     pos = layout.positions
-    if layout.waypoints is None:
-        return pos.new_zeros(())
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    a, b, edge, _, _, _ = segments(layout, graph)
+    start, end, edge, rank, start_node, end_node = segments(layout, graph)
+    edge_graph = node_graph_index[graph.edge_index[0].to(pos.device)][edge]
     u, v = graph.edge_index.to(pos.device)
-    length = torch.zeros(u.numel(), device=pos.device, dtype=pos.dtype).index_add_(0, edge, (b - a).norm(dim=1))
-    straight = (pos[v] - pos[u]).norm(dim=1)
-    excess = (length - straight) / straight.detach().clamp_min(1.0)
-    edge_graph = node_graph_index[u]
-    count = per_graph(torch.ones_like(excess), edge_graph, num_graphs, "sum")
-    return (per_graph(excess, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
+    m = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph] / 4
+    with torch.no_grad():
+        lo, hi = torch.minimum(start, end) - m[:, None], torch.maximum(start, end) + m[:, None]
+        near = ((pos[:, None, :] >= lo[None]) & (pos[:, None, :] <= hi[None])).all(-1)  # (N, S): in the box
+        mine = node_graph_index[:, None] == edge_graph[None, :]
+        nodes = torch.arange(pos.shape[0], device=pos.device)[:, None]
+        own = (u[edge][None, :] == nodes) | (v[edge][None, :] == nodes)  # its own edges
+        k, s_ = (near & mine & ~own).nonzero(as_tuple=True)
+    d = _point_segment_distance(pos[k], start[s_], end[s_])
+    return (torch.relu(1 - d / m[s_]) ** 2).sum() / num_graphs
 
 
 METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": node_overlaps,
@@ -530,7 +723,8 @@ METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": no
            "edge_node_overlaps": edge_node_overlaps, "edge_lengths": edge_lengths, "node_spacing": node_spacing,
            "space_usage": space_usage, "crossing_angles": crossing_angles, "multilevel": multilevel,
            "near_crossings": near_crossings, "alignment": alignment, "octilinear": octilinear, "symmetry": symmetry,
-           "bends": bends}
+           "straight_chains": straight_chains, "hub_space": hub_space, "hub_symmetry": hub_symmetry,
+           "oval_cycle": oval_cycle, "node_edge_gap": node_edge_gap}
 
 
 def loss(layout, graph, weights):

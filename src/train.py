@@ -3,8 +3,9 @@
 
 1. The structure: screen forces only (edge_lengths, node_spacing, space_usage) and the same forces on
    coarser and coarser versions of the graph (multilevel), which give the global shape.
-2. A fine-tuning adds the screen metrics and the shapes, each at 10 % of the phase-1 loss (balanced on
-   the phase-1 drawings, DeepGD's Adaptive Weight).
+2. A fine-tuning adds the screen metrics, each at 10 % of the phase-1 loss (balanced on the phase-1
+   drawings, DeepGD's Adaptive Weight), and the rules taken from our hand drawings (RULES), balanced the
+   same way then multiplied by their factor.
 Without multilevel, the screen metrics alone fold the drawings (about 38 crossings per Rome test graph
 against 24 with the stress); with it, about 25, without any graph distance.
 """
@@ -26,16 +27,15 @@ from model import LayoutModel
 PHASE_1_WEIGHTS = {"edge_lengths": 1, "node_spacing": 1, "space_usage": 1, "multilevel": 1}
 PHASE_2_METRICS = ["node_overlaps", "edge_overlaps", "edge_angles", "edge_crossings", "edge_node_overlaps",
                    "crossing_angles", "near_crossings", "alignment", "octilinear", "symmetry"]
-# Curved edges (option): WAYPOINTS bend points per edge, added in phase 2 (0: straight edges). The brake
-# "bends" is not balanced like the others (it is 0 on straight edges): 0.5, chosen on 100 test graphs.
-# With 3: 9 times fewer edges over nodes, better angles, as many crossings, but about 70 % of the edges bent.
-WAYPOINTS = 0
-BENDS = 0.5
+# rules of our hand drawings (metrics.py), with their factor: straight chains, room and symmetry around the
+# big nodes, the outer cycle on the screen's oval (3 seeds each, 1000 Rome test graphs: 24.4 -> 23.5 crossings)
+RULES = {"straight_chains": 5, "hub_space": 5, "hub_symmetry": 5, "oval_cycle": 5}
 # image sizes (width, height) seen in training, one drawn at random per batch: common screens and windows,
 # from a small square to a 4K screen, landscape and portrait (phones). One model for every size by drawing
 # the size at random during training, as FlexiViT (Beyer et al., "FlexiViT: One Model for All Patch Sizes",
 # CVPR 2023, arXiv:2212.08013) does for the patch size and NaViT (Dehghani et al., "Patch n' Pack: NaViT, a
 # Vision Transformer for any Aspect Ratio and Resolution", NeurIPS 2023, arXiv:2307.06304) for the resolution.
+SEED = 0  # random seed of the training runs
 SIZES = [(100, 100), (200, 200), (320, 240), (500, 500), (640, 480), (800, 600), (1024, 768), (1280, 720),
          (1366, 768), (1920, 1080), (2560, 1440), (3840, 2160), (390, 844), (1080, 1920)]
 
@@ -89,18 +89,20 @@ def train(model, graphs, val_graphs, weights, epochs, lr, batch_size, patience):
     model.load_state_dict(best_state)
 
 
-def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, data_dir=Path("data/rome"), waypoints=0):
+def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, data_dir=Path("data/rome"), seed=SEED):
     """Train (from scratch, or from init_path to fine-tune) and save the model with its loss weights.
-    waypoints: waypoints per edge (curved edges), added to the model of init_path if it has none."""
+    seed: the same for every run, so that two recipes are compared on the same random draws."""
     train_files, val_files, _ = split_dataset(data_dir)
     graphs = load_dataset(data_dir)
+    random.seed(seed)
+    torch.manual_seed(seed)  # also the GPU generators
     train_graphs, val_graphs = [graphs[p.stem] for p in train_files], [graphs[p.stem] for p in val_files]
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if init_path is None:
-        model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500, waypoints=waypoints).to(device)
+        model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500).to(device)
     else:
         from infer import load_model
-        model = load_model(init_path, waypoints or None).to(device).train()
+        model = load_model(init_path).to(device).train()
     train(model, train_graphs, val_graphs, weights, epochs, lr, batch_size, patience)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()}, "config": model.config,
@@ -132,8 +134,7 @@ def balanced_weights(path, base_weights, names, share=0.1, data_dir=Path("data/r
 
 if __name__ == "__main__":
     main(Path("runs/model_phase1.pt"), PHASE_1_WEIGHTS, epochs=30, lr=2e-4, patience=4)
-    weights = balanced_weights(Path("runs/model_phase1.pt"), PHASE_1_WEIGHTS, PHASE_2_METRICS)
-    if WAYPOINTS:
-        weights["bends"] = BENDS
-    main(Path("runs/model.pt"), weights, epochs=8, lr=1e-4, patience=3, init_path=Path("runs/model_phase1.pt"),
-         waypoints=WAYPOINTS)
+    weights = balanced_weights(Path("runs/model_phase1.pt"), PHASE_1_WEIGHTS, PHASE_2_METRICS + list(RULES))
+    for name, factor in RULES.items():
+        weights[name] *= factor
+    main(Path("runs/model.pt"), weights, epochs=8, lr=1e-4, patience=3, init_path=Path("runs/model_phase1.pt"))

@@ -49,11 +49,17 @@ class Layout:
     positions: torch.Tensor  # (N, 2) in pixels
     width: int
     height: int
-    waypoints: torch.Tensor = None  # (E, K, 2) in pixels, curved edges (graph.edge_index order); None: straight
 
     def to(self, device):
-        return Layout(self.positions.to(device), self.width, self.height,
-                      None if self.waypoints is None else self.waypoints.to(device))
+        return Layout(self.positions.to(device), self.width, self.height)
+
+
+MARGIN = 0.03  # empty border around the drawing: 3 % of the smaller side of the screen (glued to the edge, it looks bad)
+
+
+def frame_margin(width, height, low=4.0):
+    """Empty border in pixels, the same on the 4 sides: MARGIN of the smaller side, at least low (a node's radius)."""
+    return max(low, MARGIN * min(width, height))
 
 
 def laplacian_pe(graph, nodes, k):
@@ -155,20 +161,13 @@ def flip_pe_signs(graph, generator=None):
     return graph
 
 
-CORNER = 6.0  # rounding of the corners of curved edges at their waypoints, in pixels
-
-
 def save_png(layout, graph, path, node_color="black", edge_color="black"):
     """Render the drawing with our rasterizer (exact pixel coverage of each disk and edge)."""
     canvas = np.ones((layout.height, layout.width, 3))
     # the rasterizer puts pixel i on [i, i + 1]: shift by half a pixel so that an integer is a pixel center
     positions = (layout.positions.detach().cpu().double() + 0.5).tolist()
-    waypoints = None if layout.waypoints is None else (layout.waypoints.detach().cpu().double() + 0.5).tolist()
-    for e, (i, j) in enumerate(graph.edge_index.t().tolist()):
-        if waypoints is None:
-            raster.draw_edge(canvas, positions[i], positions[j], float(graph.edge_width), edge_color)
-        else:  # curved edge: through its waypoints, rounded corners
-            raster.draw_path(canvas, [positions[i], *waypoints[e], positions[j]], float(graph.edge_width), CORNER, edge_color)
+    for i, j in graph.edge_index.t().tolist():
+        raster.draw_edge(canvas, positions[i], positions[j], float(graph.edge_width), edge_color)
     for i, c in enumerate(positions):
         raster.draw_node(canvas, c, float(graph.node_size[i]), node_color)
     Image.fromarray(raster.to_uint8(canvas)).save(path)
@@ -181,10 +180,5 @@ def save_positions(layout, graph, path):
             "node_radius": {n: float(r) for n, r in zip(graph.node_ids, graph.node_size)},
             "edge_width": float(graph.edge_width),
             "positions": dict(zip(graph.node_ids, positions))}
-    if layout.waypoints is not None:  # curved edges: the points each edge goes through
-        waypoints = layout.waypoints.detach().cpu().tolist()
-        data["corner_radius"] = CORNER
-        data["edge_waypoints"] = [{"source": graph.node_ids[i], "target": graph.node_ids[j], "waypoints": waypoints[e]}
-                                  for e, (i, j) in enumerate(graph.edge_index.t().tolist())]
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)

@@ -12,7 +12,7 @@ import torch.nn as nn
 from torch_geometric.nn import MessagePassing
 from torch_geometric.utils import to_undirected
 
-from data import Layout
+from data import Layout, frame_margin
 
 
 def get_mlp(in_dim, hidden, depth, out_dim):
@@ -53,7 +53,8 @@ def knn_edges(positions, batch, k):
 
 class SoftArgmaxHead(nn.Module):
     """Node state -> position in pixels: the mean of a probability distribution over the columns (x) and
-    one over the rows (y). Continuous and differentiable, unlike an argmax, and inside [margin, size - margin]."""
+    one over the rows (y). Continuous and differentiable, unlike an argmax, and inside the frame without its
+    border (data.frame_margin, at least `margin`)."""
 
     # The weights of the score of a column are computed from its coordinate in pixels (not learned one per
     # column), so the softmax runs over the real columns of an image of any size.
@@ -71,21 +72,16 @@ class SoftArgmaxHead(nn.Module):
         self.weights_x = nn.Sequential(nn.Linear(2 * frequencies, dim), nn.ReLU(), nn.Linear(dim, dim + 1))
         self.weights_y = nn.Sequential(nn.Linear(2 * frequencies, dim), nn.ReLU(), nn.Linear(dim, dim + 1))
 
-    def axis(self, h, size, weights):
-        centers = torch.linspace(self.margin, size - self.margin, steps=size, device=h.device)
+    def axis(self, h, size, weights, margin):
+        centers = torch.linspace(margin, size - margin, steps=size, device=h.device)
         angles = 2 * math.pi * centers[:, None] / self.periods
         w = weights(torch.cat((angles.sin(), angles.cos()), dim=1))  # (size, dim + 1)
         scores = (h @ w[:, :-1].T + w[:, -1]) / self.temperature
         return (scores.softmax(dim=-1) * centers).sum(dim=-1)
 
     def forward(self, h, width, height):
-        return torch.stack((self.axis(h, width, self.weights_x), self.axis(h, height, self.weights_y)), dim=-1)
-
-
-# Curved edges (waypoints). Idea and first version: Quentin (WaypointHead, waypoints.py, on main).
-# Simplified: the waypoints sit at fixed places along the edge, only their offsets are learned, and an
-# offset is a fraction of the edge's length, so a bend has the same shape on a small and on a 4K screen.
-BEND = 0.5  # largest offset of a waypoint, as a fraction of the edge's length (about 45 degrees at the middle)
+        m = frame_margin(width, height, self.margin)
+        return torch.stack((self.axis(h, width, self.weights_x, m), self.axis(h, height, self.weights_y, m)), dim=-1)
 
 
 def inside(points, width, height, margin):
@@ -93,53 +89,17 @@ def inside(points, width, height, margin):
     return torch.stack((points[..., 0].clamp(margin, width - margin), points[..., 1].clamp(margin, height - margin)), dim=-1)
 
 
-def place_waypoints(a, b, offsets):
-    """Ends a, b (E, 2) of the edges and offsets (E, K) -> waypoints (E, K, 2): waypoint k at (k + 1) / (K + 1)
-    of the segment, moved perpendicular to it by offset times the length of the edge."""
-    k = offsets.shape[1]
-    t = torch.arange(1, k + 1, device=a.device, dtype=a.dtype) / (k + 1)
-    ab = b - a
-    normal = torch.stack((-ab[:, 1], ab[:, 0]), dim=1)  # perpendicular, as long as the edge
-    return a[:, None] + t[None, :, None] * ab[:, None] + offsets[..., None] * normal[:, None]
-
-
-def waypoint_offsets(a, b, waypoints):
-    """Inverse of place_waypoints: the offsets (E, K) of the waypoints (E, K, 2)."""
-    ab = b - a
-    normal = torch.stack((-ab[:, 1], ab[:, 0]), dim=1)
-    return ((waypoints - a[:, None]) * normal[:, None]).sum(-1) / (ab * ab).sum(-1, keepdim=True).clamp_min(1e-12)
-
-
-class WaypointHead(nn.Module):
-    """The two ends of an edge -> the offsets of its `count` waypoints, in [-BEND, BEND]. The model chooses
-    how many of them bend, and how much: an offset of 0 leaves the waypoint on the segment (no bend). The
-    last layer starts at 0: the edges start straight."""
-
-    def __init__(self, dim, count):
-        super().__init__()
-        self.mlp = nn.Sequential(nn.Linear(2 * dim, 2 * dim), nn.ReLU(), nn.Linear(2 * dim, count))
-        nn.init.zeros_(self.mlp[-1].weight)
-        nn.init.zeros_(self.mlp[-1].bias)
-
-    def forward(self, h, positions, edge_index):
-        u, v = edge_index
-        offsets = BEND * torch.tanh(self.mlp(torch.cat((h[u], h[v]), dim=1)))
-        return place_waypoints(positions[u], positions[v], offsets)
-
-
 class LayoutModel(nn.Module):
     """encoder MLP -> rounds of [convs on the graph edges, then one conv on the kNN graph of the current
     drawing] -> last convs -> soft-argmax head."""
 
     def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
-                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, waypoints=0):
-        """waypoints: waypoints per edge (curved edges), 0 for straight edges."""
+                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4):
         super().__init__()
         # the arguments, saved in the checkpoints to rebuild the model (infer.load_model)
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
                            temperature=temperature, iterations=iterations, knn_k=knn_k,
-                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor,
-                           waypoints=waypoints)
+                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor)
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
         wide = hidden_factor * hidden
         # + the image size (width, height), so the model knows the image it draws in: size conditioning as in
@@ -150,7 +110,6 @@ class LayoutModel(nn.Module):
         self.convs = nn.ModuleList([copy.deepcopy(conv) for _ in range(convs_per_iteration)])  # reused every round
         self.conv_alt = copy.deepcopy(conv)  # on the kNN edges
         self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
-        self.waypoint_head = WaypointHead(hidden, waypoints) if waypoints > 0 else None
 
     def forward(self, graph, iterations=None, width=None, height=None):
         """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random).
@@ -169,9 +128,4 @@ class LayoutModel(nn.Module):
             x = self.conv_alt(x, rewired)
         for conv in self.convs:
             x = conv(x, edge_index)
-        positions = self.head(x, width, height)
-        if self.waypoint_head is None:
-            return Layout(positions, width, height)
-        # graph.edge_index (not the undirected one): the metrics read the waypoints in this order
-        waypoints = self.waypoint_head(x, positions, graph.edge_index)
-        return Layout(positions, width, height, inside(waypoints, width, height, self.head.margin))
+        return Layout(self.head(x, width, height), width, height)
