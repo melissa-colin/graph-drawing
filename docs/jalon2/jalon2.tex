@@ -1010,22 +1010,59 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 
 %---------------------------------------------------------------------
 \begin{frame}{To-do list}
+\newcommand{\afaire}{\item[\textcolor{bleu}{\faSquare[regular]}]}
 \newcommand{\encours}{\item[\textcolor{orange}{\faMinusSquare[regular]}]}
 \newcommand{\rejete}[1]{\item[\textcolor{rouge}{\faWindowClose[regular]}] \textcolor{gris}{\sout{#1}}}
+\scriptsize
 \begin{columns}[T]
-\begin{column}{0.46\textwidth}
-\textbf{En cours}
+\begin{column}{0.48\textwidth}
+\textbf{Modèle et loss}
 \begin{itemize}
-\setlength{\itemsep}{4pt}
+\setlength{\itemsep}{0pt}
 \encours Comprendre l'écart de stress restant
-\encours Se passer de l'affinage, sinon l'accélérer (1\,s par graphe)
+\encours Se passer de l'affinage, sinon l'accélérer
 \encours Un modèle attentif aux arêtes
+\afaire Longueurs d'arêtes plus uniformes
+\afaire Plus de nœuds envoyés loin par l'affinage
+\afaire Affiner le modèle selon nos préférences (RL)
+\end{itemize}
+
+\vspace{2pt}
+\textbf{Évaluation}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\afaire D'autres jeux de données
+\afaire Comparer à d'autres modèles récents
+\afaire Étude utilisateur sur la lisibilité
+\end{itemize}
+
+\vspace{2pt}
+\textbf{Rendu du projet}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\afaire Démonstration
 \end{itemize}
 \end{column}
-\begin{column}{0.46\textwidth}
+\begin{column}{0.48\textwidth}
+\textbf{Rendu à l'écran}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\afaire Des couleurs pour les nœuds et les arêtes
+\afaire Nœuds de tailles variées, étiquettes de texte
+\end{itemize}
+
+\vspace{2pt}
+\textbf{Grands graphes}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\afaire Tester bien au-delà de Rome (100 nœuds max.)
+\afaire Paires de stress tirées au hasard, image plus grande
+\end{itemize}
+
+\vspace{2pt}
 \textbf{Essayé, rejeté}
 \begin{itemize}
-\setlength{\itemsep}{4pt}
+\setlength{\itemsep}{0pt}
 \rejete{Recettes de CoRe-GD (rejeu, balises)}
 \rejete{Formes imposées, clusters, aire des faces}
 \rejete{Partir d'un dessin planaire}
@@ -1034,8 +1071,8 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \end{column}
 \end{columns}
 
-\vspace{0.6cm}
-\scriptsize\textcolor{gris}{\textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
+\vspace{6pt}
+\scriptsize\textcolor{gris}{\textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{bleu}{\faSquare[regular]} à faire \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
 \end{frame}
 
 
