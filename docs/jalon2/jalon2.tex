@@ -813,23 +813,23 @@ Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
  & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
 \midrule
 Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-Notre modèle & 0,099 & 24,2 & \textbf{0\,\%} && 789\,k & 53 ms & 2 Mo \\
-Notre modèle + affinage & 0,117 & \textbf{21,1} & \textbf{0\,\%} && 789\,k & 1\,027 ms & 2 Mo \\
+Notre modèle & 0,099 & 22,9 & \textbf{0\,\%} && 839\,k & 38 ms & 2 Mo \\
+Notre modèle + affinage & 0,115 & \textbf{20,4} & \textbf{0\,\%} && 839\,k & 155 ms & 2 Mo \\
 \midrule
-Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{40 ms} & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & \textbf{40 ms} & 6 Mo \\
-CoRe-GD & \textbf{0,059} & 29,0 & \textbf{0\,\%} && 930\,k & 70 ms & 2 Mo \\
+Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{19 ms} & -- \\
+DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & \textbf{19 ms} & 6 Mo \\
+CoRe-GD & \textbf{0,059} & 28,9 & \textbf{0\,\%} && 930\,k & 46 ms & 2 Mo \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.1cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{27\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage est lent (suppression des croisements) : à accélérer.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{29\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage a été rendu 5,5 fois plus rapide ; s'en passer reste à faire.};
 \end{tikzpicture}
 
 \vspace{0.1cm}
 \begin{minipage}{0.96\textwidth}
-\scriptsize\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements (graines 0, 1, 2). Stress : \emph{scale-normalized stress} (Ahmed et al., 2026). Temps d'un graphe à la fois, prétraitement compris, RTX 3060.}
+\scriptsize\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements (graines 0, 1, 2). Stress : \emph{scale-normalized stress} (Ahmed et al., 2026). Temps d'un graphe à la fois, prétraitement compris, RTX 6000 Ada.}
 \end{minipage}
 \end{frame}
 
@@ -845,12 +845,12 @@ CoRe-GD & \textbf{0,059} & 29,0 & \textbf{0\,\%} && 930\,k & 70 ms & 2 Mo \\
  & \textbf{d'arêtes} $\downarrow$ & \textbf{préservé} $\uparrow$ & \textbf{croisement} $\downarrow$ & \textbf{d'aspect} $\uparrow$ & \textbf{angulaire} $\uparrow$ & \textbf{des sommets} $\uparrow$ \\
 \midrule
 Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
-Notre modèle & 0,311 & \textbf{0,459} & 0,528 & 0,837 & 0,173 & \textbf{0,071} \\
-Notre modèle + affinage & 0,462 & 0,447 & \textbf{0,438} & \textbf{0,850} & \textbf{0,273} & 0,053 \\
+Notre modèle & 0,311 & 0,471 & 0,524 & 0,837 & 0,180 & \textbf{0,071} \\
+Notre modèle + affinage & 0,456 & \textbf{0,479} & \textbf{0,459} & \textbf{0,839} & \textbf{0,271} & 0,053 \\
 \midrule
 Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
-DeepGD & 0,190 & 0,427 & 0,610 & 0,738 & 0,157 & 0,039 \\
-CoRe-GD & \textbf{0,163} & 0,427 & 0,561 & 0,745 & 0,215 & 0,052 \\
+DeepGD & 0,190 & 0,427 & 0,610 & 0,739 & 0,157 & 0,039 \\
+CoRe-GD & \textbf{0,163} & 0,427 & 0,558 & 0,745 & 0,216 & 0,052 \\
 \bottomrule
 \end{tabular}}
 
