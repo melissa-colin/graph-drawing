@@ -1,5 +1,5 @@
-"""Draw a graph in an image of any size: the model, then a few Adam steps directly on the positions
-(refinement) with the loss of the end of training, which remove the small defects left.
+"""Draw a graph in an image of any size: the model, then a short refinement that removes the defects left
+(crossings, edges over nodes): crossing removal by moving nodes, then a few Adam steps directly on the positions.
 
     python src/infer.py runs/model.pt graph.graphml out.png --width 1920 --height 1080   (also writes out.json)
 """
@@ -13,11 +13,17 @@ from metrics import _crossing_pairs, ideal_length, loss, node_graph, per_graph
 from model import LayoutModel, inside
 
 ROUNDS = 12  # model rounds at inference (trained around 5: more rounds keep improving the drawing)
-STEPS = 25   # refinement steps; chosen on the validation split
+STEPS = 5    # Adam steps of the refinement, after the crossing removal
+# the refinement only uses the terms of the loss that fix local defects: the others (structure, shapes) barely move
+# in a few steps, and cost most of the time of a step (3.6 instead of 14.6 ms on a CPU)
+LOCAL_TERMS = ("node_overlaps", "edge_node_overlaps", "node_edge_gap", "edge_crossings", "near_crossings")
 # nodes kept away from the edges that do not touch them (metrics.node_edge_gap), in the refinement only: 5 times its
-# balanced weight. In training it cost a crossing per graph; here the crossing removal of the same loop makes up for it
-# (3 seeds, 1000 test graphs: 20.3 crossings either way, edges over nodes 4.8 -> 0.7 px)
+# balanced weight. In training it cost a crossing per graph; in the refinement it costs none
 NODE_EDGE_GAP = 0.047
+# The order and the number of steps were measured on the edge-aware model (3 seeds, 1000 Rome test graphs, 500x500):
+# the model alone 22.7 crossings and 29 px of edges over nodes, 23 ms per graph on a CPU; crossing removal then 5 local
+# steps 19.9 crossings and 0.9 px, 80 ms; the former refinement (25 steps of the whole loss with crossing removal every
+# 8 steps) 19.7 crossings and 0.7 px, 439 ms.
 
 
 def load_model(path):
@@ -37,8 +43,7 @@ def load_model(path):
     return model.eval()
 
 
-UNCROSS_EVERY = 8  # in the refinement, a crossing-removal pass (uncross) every UNCROSS_EVERY steps
-UNCROSS_FINAL_PASSES = 5  # and at the end, passes until none helps (at most this many)
+UNCROSS_PASSES = 5  # crossing-removal passes, until none helps (at most this many)
 
 
 def _crosses(p, q, r, s_):
@@ -104,28 +109,29 @@ def uncross(positions, graph, width, height, tries=24, far=24):
             pos[a] = cand[best]
 
 
-def refine(layout, graph, weights, steps=STEPS, lr=1.0, uncrossing=True):
-    """Adam steps on the positions (lr: about 1 pixel per step), kept inside the frame. Works on a batch.
-    uncrossing: also a crossing-removal pass (uncross) every UNCROSS_EVERY steps and at the end."""
+def untangle(layout, graph):
+    """Crossing-removal passes (uncross) until none removes a crossing, at most UNCROSS_PASSES. Works on a batch."""
+    positions = layout.positions.detach().clone()
+    for _ in range(UNCROSS_PASSES):
+        before = positions.clone()
+        uncross(positions, graph, layout.width, layout.height)
+        if torch.equal(before, positions):
+            break
+    return Layout(positions, layout.width, layout.height)
+
+
+def refine(layout, graph, weights, steps=STEPS, lr=1.0):
+    """Adam steps on the positions (lr: about 1 pixel per step), kept inside the frame. Works on a batch."""
     margin = frame_margin(layout.width, layout.height)
     positions = layout.positions.detach().clone().requires_grad_(True)
     optimizer = torch.optim.Adam([positions], lr=lr)
     with torch.enable_grad():
-        for step in range(steps):
+        for _ in range(steps):
             optimizer.zero_grad()
             loss(Layout(positions, layout.width, layout.height), graph, weights).backward()
             optimizer.step()
             with torch.no_grad():
                 positions.copy_(inside(positions, layout.width, layout.height, margin))
-                if uncrossing and (step + 1) % UNCROSS_EVERY == 0:
-                    uncross(positions, graph, layout.width, layout.height)
-    with torch.no_grad():
-        if uncrossing:
-            for _ in range(UNCROSS_FINAL_PASSES):  # until no move removes a crossing
-                before = positions.clone()
-                uncross(positions, graph, layout.width, layout.height)
-                if torch.equal(before, positions):
-                    break
     return Layout(positions.detach(), layout.width, layout.height)
 
 
@@ -173,19 +179,19 @@ def center(layout, graph):
 
 
 def draw(model, graph, rounds=ROUNDS, steps=STEPS, width=None, height=None):
-    """The model, then the refinement (with crossing removal), then the leaves shortened. A single graph is
-    refined on the CPU: its tensors are tiny, and on a GPU launching hundreds of small operations per step
-    costs more than computing them (2.4 times slower)."""
+    """The model, then the refinement (crossing removal, then `steps` Adam steps on the local defect terms), then
+    the leaves shortened. A single graph is refined on the CPU: its tensors are tiny, and on a GPU launching
+    hundreds of small operations per step costs more than computing them."""
     with torch.no_grad():
         layout = model(graph, rounds, width, height)
     if steps <= 0:
         return center(layout, graph)
-    weights = {**model.loss_weights, "node_edge_gap": NODE_EDGE_GAP}
+    weights = {k: v for k, v in {**model.loss_weights, "node_edge_gap": NODE_EDGE_GAP}.items() if k in LOCAL_TERMS}
     if getattr(graph, "batch", None) is None:
         device = layout.positions.device
-        refined = refine(layout.to("cpu"), graph.cpu(), weights, steps)
+        refined = refine(untangle(layout.to("cpu"), graph.cpu()), graph.cpu(), weights, steps)
         return center(shorten_leaves(refined, graph.cpu()).to(device), graph)
-    refined = refine(layout, graph, weights, steps)
+    refined = refine(untangle(layout, graph), graph, weights, steps)
     return center(shorten_leaves(refined, graph), graph)
 
 
