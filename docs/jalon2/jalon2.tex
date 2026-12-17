@@ -688,8 +688,8 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
     \footnotesize\textbf{+ chevauchements, angles, formes} (10\,\%), \textbf{croisements, règles de nos dessins} (50\,\%), \textbf{tête auxiliaire}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
-    \scriptsize par dessin, 25 pas d'Adam\\[4pt]
-    \footnotesize\textbf{La loss du fine-tuning + écart nœud-arête + suppression des croisements}, puis feuilles raccourcies\\[4pt]
+    \scriptsize par dessin, 80 ms\\[4pt]
+    \footnotesize\textbf{Suppression des croisements, puis 5 pas d'Adam sur les défauts locaux}, puis feuilles raccourcies\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts, sans réentraîner.}};
   \draw[fleche] (p1) -- (p2); \draw[fleche] (p2) -- (p3);
 \end{tikzpicture}}
@@ -760,7 +760,7 @@ Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
 \end{tikzpicture}
 
 \raggedright
-\scriptsize Pendant l'affinage, tous les 8 pas puis à la fin : chaque nœud d'une arête qui croise essaie 48 places (24 près de lui ou de ses voisins, 24 n'importe où sur l'écran) et prend celle où ses arêtes croisent le moins, si c'est moins qu'avant et loin des autres nœuds et arêtes (déplacement de sommets, Radermacher et al.\ 2019).
+\scriptsize D'abord, jusqu'à 5 passes : chaque nœud d'une arête qui croise essaie 48 places (24 près de lui ou de ses voisins, 24 n'importe où sur l'écran) et prend celle où ses arêtes croisent le moins, si c'est moins qu'avant et loin des autres nœuds et arêtes (déplacement de sommets, Radermacher et al.\ 2019).
 \end{column}
 \begin{column}{0.46\textwidth}
 \textbf{Feuilles raccourcies}
@@ -783,7 +783,7 @@ Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
 
 \vspace{0.25cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Écart nœud-arête}, dans la loss de l'affinage seulement : un nœud à moins de $\ell/4$ d'une arête qui ne le touche pas coûte $(1 - d/m)^2$. À l'entraînement, il coûtait un croisement par graphe ; dans l'affinage, la suppression des croisements compense.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{Puis 5 pas d'Adam sur les seuls termes de défauts locaux} (nœuds superposés, arête sur un nœud, croisements, et l'\textbf{écart nœud-arête} : un nœud à moins de $\ell/4$ d'une arête qui ne le touche pas coûte $(1 - d/m)^2$). Ils décollent les arêtes des nœuds (29 $\to$ 0,9\,px). \textbf{80 ms par graphe au lieu de 439} pour l'ancien affinage (25 pas de toute la loss), pour la même qualité.};
 \end{tikzpicture}
 \end{frame}
 
@@ -1051,7 +1051,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \begin{itemize}
 \setlength{\itemsep}{0pt}
 \encours Comprendre l'écart de stress restant
-\encours Se passer de l'affinage, sinon l'accélérer
+\afaire Se passer complètement de l'affinage
 \afaire Longueurs d'arêtes plus uniformes
 \afaire Plus de nœuds envoyés loin par l'affinage
 \afaire Affiner le modèle selon nos préférences (RL)
