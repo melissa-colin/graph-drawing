@@ -685,7 +685,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
     \scriptsize\textcolor{gris}{Pourquoi : la structure d'abord. Tout mélanger dès le départ échoue (60 croisements).}};
   \node[etape,right=of p1] (p2) {\textbf{2. Fine-tuning}\\[2pt]
     \scriptsize 8 epochs, lr $10^{-4}$\\[4pt]
-    \footnotesize\textbf{+ chevauchements, croisements, angles, formes} (10\,\% chacun) \textbf{+ les règles de nos dessins} (50\,\% chacune)\\[4pt]
+    \footnotesize\textbf{+ chevauchements, angles, formes} (10\,\%), \textbf{croisements, règles de nos dessins} (50\,\%), \textbf{tête auxiliaire}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
     \scriptsize par dessin, 25 pas d'Adam\\[4pt]
@@ -710,7 +710,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \centering
 \scriptsize
 \setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{0.78}
+\renewcommand{\arraystretch}{0.68}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 \textbf{Terme} & \textbf{1. Entraînement} & \textbf{2. Fine-tuning et 3. affinage} & \textbf{Poids équilibré} \\
@@ -720,10 +720,10 @@ Multi-niveaux & 1 & 1 & -- \\
 Nœuds superposés & 0 & 0,00240 & 0,0240 \\
 Arêtes superposées & 0 & 0,000831 & 0,00831 \\
 Angles entre arêtes & 0 & 0,154 & 1,54 \\
-Croisements & 0 & 0,000107 & 0,00107 \\
-Croisements anticipés & 0 & 0,000523 & 0,00523 \\
+Croisements & 0 & 0,000535 & 0,00107 \\
+Croisements anticipés & 0 & 0,00262 & 0,00523 \\
 Angles de croisement & 0 & 0,00776 & 0,0776 \\
-Arête sur un nœud & 0 & 0,000945 & 0,00945 \\
+Arête sur un nœud & 0 & 0,00473 & 0,00945 \\
 Alignement & 0 & 0,0784 & 0,784 \\
 Diagonales à 45° & 0 & 0,147 & 1,47 \\
 Symétrie & 0 & 0,477 & 4,77 \\
@@ -734,18 +734,12 @@ Gros nœuds symétriques & 0 & 0,270 & 0,541 \\
 Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
 \midrule
 Écart nœud-arête & 0 & 0 (affinage : 0,047) & 0,0943 \\
+Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
 \bottomrule
 \end{tabular}
 
 \vspace{0.05cm}
-\begin{minipage}{0.94\textwidth}
-\scriptsize
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\item \textbf{Poids équilibré} : le terme pèse autant que la loss de l'étape 1, en moyenne sur ses dessins (DeepGD).
-\item \textbf{Coefficient = 10\,\% du poids équilibré} (50\,\% pour les règles de nos dessins) : chaque terme pèse environ 10\,\% de la structure. Les coefficients diffèrent seulement à cause des unités.
-\end{itemize}
-\end{minipage}
+{\scriptsize \textbf{Poids équilibré} : le terme pèse autant que la loss de l'étape 1 sur ses dessins (DeepGD). \textbf{Coefficient} : 10\,\% du poids équilibré, 50\,\% pour les croisements et nos règles ; seules les unités changent.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -983,6 +977,43 @@ nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
 
 
 %---------------------------------------------------------------------
+\begin{frame}{Un modèle attentif aux arêtes : information et récompense}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\scriptsize Les arêtes ne sont pas prédites, ce sont des segments entre les nœuds. Deux façons d'informer le modèle :
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{A. Tête auxiliaire} : elle prédit les défauts de chaque arête (croisements, nœud collé, longueur) à partir de ses deux nœuds ; une perte en plus force le modèle à encoder les arêtes.
+\item \textbf{B. Défauts en entrée} : à chaque tour, les défauts exacts du dessin provisoire sont ajoutés à l'état des nœuds.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Croisements, modèle seul & loss actuelle & croisements $\times 5$ \\
+\midrule
+Sans information & 23,7 & 23,3 \\
+A. tête auxiliaire & 24,0 & \textbf{22,7} \\
+B. défauts en entrée & 24,3 & 23,0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\raggedright
+\scriptsize\textcolor{gris}{3 graines chacun, 1\,000 graphes de test, $500\times500$, sans affinage.}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{tikzpicture}
+  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{L'information seule ne sert à rien} : il faut aussi récompenser son usage. Avec les termes de croisement $\times 5$, A gagne 1 croisement (ses 3 graines battent les 3 de la base) ; c'est notre nouvelle base. B est plus instable et plus lent : rejeté. Les arêtes sur les nœuds, elles, ne bougent pas : c'est l'affinage qui les enlève.};
+\end{tikzpicture}
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{Essais : ce qu'on a essayé et abandonné}
 \centering
 \footnotesize
@@ -1021,7 +1052,6 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \setlength{\itemsep}{0pt}
 \encours Comprendre l'écart de stress restant
 \encours Se passer de l'affinage, sinon l'accélérer
-\encours Un modèle attentif aux arêtes
 \afaire Longueurs d'arêtes plus uniformes
 \afaire Plus de nœuds envoyés loin par l'affinage
 \afaire Affiner le modèle selon nos préférences (RL)
@@ -1067,6 +1097,7 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \rejete{Formes imposées, clusters, aire des faces}
 \rejete{Partir d'un dessin planaire}
 \rejete{Arêtes courbes (arcs, coudes)}
+\rejete{Modèle attentif : défauts en entrée (B)}
 \end{itemize}
 \end{column}
 \end{columns}
@@ -1077,24 +1108,6 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 
 
 
-%---------------------------------------------------------------------
-\begin{frame}{Suite : rendre le modèle attentif aux arêtes}
-\small Les arêtes ne sont pas prédites, ce sont des segments entre les nœuds. Pourtant, la plupart des défauts à l'écran viennent d'elles.
-
-\vspace{0.3cm}
-\begin{columns}[T]
-\begin{column}{0.48\textwidth}
-\begin{block}{A. Tête auxiliaire}
-\small Une tête en plus prédit les défauts de chaque arête (croisements, nœud caché, longueur). Entraînée par une perte auxiliaire, elle force le modèle à encoder l'information sur les arêtes.
-\end{block}
-\end{column}
-\begin{column}{0.48\textwidth}
-\begin{block}{B. Raffinement itératif}
-\small Une première passe propose des positions. On calcule exactement les défauts de chaque arête, puis une seconde passe les reçoit en entrée et corrige.
-\end{block}
-\end{column}
-\end{columns}
-\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Bonus : affiner le modèle selon nos préférences}
