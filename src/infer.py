@@ -28,6 +28,9 @@ def load_model(path):
     config.pop("dropout", None)
     if config.pop("waypoints", 0) or config.pop("curves", None):  # saved before 14/12/2026, or during the curve trials
         raise ValueError(f"{path}: old model with curved edges, no longer supported")
+    if config.get("edge_aware", None) not in (None, "aux"):  # trials of 16/12/2026
+        raise ValueError(f"{path}: edge-aware model {config['edge_aware']!r}, not kept")
+    config["aux_head"] = config.pop("edge_aware", None) == "aux" or config.get("aux_head", False)
     model = LayoutModel(**config)
     model.load_state_dict(checkpoint["state_dict"])
     model.loss_weights = checkpoint["loss_weights"]  # the refinement uses the loss of the end of training

@@ -13,6 +13,29 @@ from torch_geometric.nn import MessagePassing
 from torch_geometric.utils import to_undirected
 
 from data import Layout, frame_margin
+from metrics import _crossing_pairs, ideal_length, node_graph
+
+
+@torch.no_grad()
+def edge_defects(layout, graph):
+    """The defects of each edge of a drawing, exact (E, 3): log(1 + number of edges it crosses), how close the
+    nearest node it does not touch is (1 - d / (l / 4), clipped to [0, 1], l the ideal length), and
+    log(length / l) clipped to [-2, 2]. The targets of the auxiliary head."""
+    pos = layout.positions.detach()
+    u, v = graph.edge_index.to(pos.device)
+    index, num_graphs = node_graph(graph, pos.device)
+    ell = ideal_length(layout, graph, index, num_graphs, pos)
+    _, _, i, j = _crossing_pairs(Layout(pos, layout.width, layout.height), graph)
+    crossings = torch.bincount(torch.cat((i, j)), minlength=u.numel()).to(pos.dtype)
+    a, b = pos[u], pos[v]
+    ab = b - a
+    t = (((pos[:, None] - a[None]) * ab[None]).sum(-1) / (ab * ab).sum(-1).clamp_min(1e-9)[None]).clamp(0, 1)
+    d = (a[None] + t[..., None] * ab[None] - pos[:, None]).norm(dim=-1)  # (N, E): node to edge
+    nodes = torch.arange(pos.shape[0], device=pos.device)[:, None]
+    other = (index[:, None] != index[u][None]) | (u[None] == nodes) | (v[None] == nodes)
+    near = (1 - d.masked_fill(other, float("inf")).min(dim=0).values / (ell[index[u]] / 4)).clamp(0, 1)
+    length = torch.log(ab.norm(dim=1).clamp_min(1e-6) / ell[index[u]]).clamp(-2, 2)
+    return torch.stack((torch.log1p(crossings), near, length), dim=1)
 
 
 def get_mlp(in_dim, hidden, depth, out_dim):
@@ -94,12 +117,13 @@ class LayoutModel(nn.Module):
     drawing] -> last convs -> soft-argmax head."""
 
     def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
-                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4):
+                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, aux_head=False):
         super().__init__()
         # the arguments, saved in the checkpoints to rebuild the model (infer.load_model)
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
                            temperature=temperature, iterations=iterations, knn_k=knn_k,
-                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor)
+                           convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor,
+                           aux_head=aux_head)
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
         wide = hidden_factor * hidden
         # + the image size (width, height), so the model knows the image it draws in: size conditioning as in
@@ -110,6 +134,11 @@ class LayoutModel(nn.Module):
         self.convs = nn.ModuleList([copy.deepcopy(conv) for _ in range(convs_per_iteration)])  # reused every round
         self.conv_alt = copy.deepcopy(conv)  # on the kNN edges
         self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
+        # an edge-aware model: an auxiliary head predicts the defects of each edge of the drawing (edge_defects) from
+        # the states of its two nodes, so that they encode the edges. Alone it changes nothing; with the crossing
+        # terms rewarded 5 times more (train.CROSSINGS), 1 crossing less per Rome test graph without refinement
+        self.aux_head = nn.Sequential(nn.Linear(3 * hidden, wide), nn.ReLU(), nn.Linear(wide, 3)) if aux_head else None
+        self.aux_prediction = None
 
     def forward(self, graph, iterations=None, width=None, height=None):
         """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random).
@@ -128,4 +157,11 @@ class LayoutModel(nn.Module):
             x = self.conv_alt(x, rewired)
         for conv in self.convs:
             x = conv(x, edge_index)
+        if self.aux_head is not None:
+            u, v = graph.edge_index
+            self.aux_prediction = self.aux_head(torch.cat((x[u], x[v], (x[u] - x[v]).abs()), dim=1))
         return Layout(self.head(x, width, height), width, height)
+
+    def aux_loss(self, layout, graph):
+        """Mean squared error of the predicted defects of each edge against the exact ones of the drawing."""
+        return ((self.aux_prediction - edge_defects(layout, graph)) ** 2).mean()

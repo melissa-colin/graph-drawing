@@ -46,9 +46,9 @@ La base Rome va dans `data/` (non versionnée).
 | Fichier | Contenu |
 |---|---|
 | `src/data.py` | Lecture des graphes GraphML, prétraitement (degré, vecteurs propres du Laplacien, distances), cache, découpage train / val / test de CoRe-GD et DeepGD, sorties PNG et JSON |
-| `src/model.py` | Le GNN récurrent (repris de CoRe-GD), sa sortie soft-argmax en pixels pour une image de n'importe quelle taille |
+| `src/model.py` | Le GNN récurrent (repris de CoRe-GD), sa sortie soft-argmax en pixels pour une image de n'importe quelle taille, et une tête auxiliaire qui prédit les défauts de chaque arête (croisements, nœud collé, longueur) |
 | `src/metrics.py` | Les métriques différentiables calculées en pixels (chevauchements, croisements, angles, longueurs d'arête, multi-niveaux, alignement, diagonales, symétrie), les règles tirées de nos dessins à la main (chaînes droites, place et symétrie autour des gros nœuds, grand cycle sur l'ovale de l'écran) et la loss |
-| `src/train.py` | L'entraînement en deux phases, sans stress, sur des tailles d'écran tirées au hasard, avec les règles de nos dessins en phase 2 (`RULES`) |
+| `src/train.py` | L'entraînement en deux phases, sans stress, sur des tailles d'écran tirées au hasard, avec les règles de nos dessins (`RULES`) et les termes de croisement renforcés (`CROSSINGS`) en phase 2 |
 | `src/infer.py` | Dessiner un graphe à une taille donnée : le modèle, l'affinage (avec suppression des croisements par déplacement de nœuds), les feuilles raccourcies, puis le dessin centré |
 | `src/raster.py` | Le rendu des PNG (aire exacte de chaque forme dans chaque pixel) |
 | `src/evaluation.py` | Les mesures de qualité de la littérature, (GD)² |

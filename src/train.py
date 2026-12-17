@@ -30,6 +30,10 @@ PHASE_2_METRICS = ["node_overlaps", "edge_overlaps", "edge_angles", "edge_crossi
 # rules of our hand drawings (metrics.py), with their factor: straight chains, room and symmetry around the
 # big nodes, the outer cycle on the screen's oval (3 seeds each, 1000 Rome test graphs: 24.4 -> 23.5 crossings)
 RULES = {"straight_chains": 5, "hub_space": 5, "hub_symmetry": 5, "oval_cycle": 5}
+# the crossing terms rewarded 5 times more, with the auxiliary head of the model (model.aux_head): the head tells
+# the model where its edges cross, this tells it to care (3 seeds, without refinement: 23.7 -> 22.7 crossings)
+CROSSINGS = {"edge_crossings": 5, "near_crossings": 5, "edge_node_overlaps": 5}
+AUX_WEIGHT = 0.1  # weight of the auxiliary loss
 # image sizes (width, height) seen in training, one drawn at random per batch: common screens and windows,
 # from a small square to a 4K screen, landscape and portrait (phones). One model for every size by drawing
 # the size at random during training, as FlexiViT (Beyer et al., "FlexiViT: One Model for All Patch Sizes",
@@ -45,7 +49,11 @@ def batch_loss(model, batch, weights, augment=False, iterations=None, size=(500,
     batch = batch.to(next(model.parameters()).device)
     if augment:
         batch = flip_pe_signs(redraw_noise(batch))
-    return loss(model(batch, iterations, *size), batch, weights)
+    layout = model(batch, iterations, *size)
+    total = loss(layout, batch, weights)
+    if model.aux_head is not None:
+        total = total + AUX_WEIGHT * model.aux_loss(layout, batch)
+    return total
 
 
 def train_step(model, batch, weights, optimizer):
@@ -100,9 +108,12 @@ def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if init_path is None:
         model = LayoutModel(train_graphs[0].x.shape[1], hidden=64, width=500, height=500).to(device)
-    else:
-        from infer import load_model
-        model = load_model(init_path).to(device).train()
+    else:  # phase 2: the model of phase 1, with a new auxiliary head
+        checkpoint = torch.load(init_path, map_location="cpu")
+        model = LayoutModel(**{**checkpoint["config"], "aux_head": True})
+        missing, unexpected = model.load_state_dict(checkpoint["state_dict"], strict=False)
+        assert not unexpected and all(k.startswith("aux_head.") for k in missing), (missing, unexpected)
+        model = model.to(device).train()
     train(model, train_graphs, val_graphs, weights, epochs, lr, batch_size, patience)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()}, "config": model.config,
@@ -135,6 +146,6 @@ def balanced_weights(path, base_weights, names, share=0.1, data_dir=Path("data/r
 if __name__ == "__main__":
     main(Path("runs/model_phase1.pt"), PHASE_1_WEIGHTS, epochs=30, lr=2e-4, patience=4)
     weights = balanced_weights(Path("runs/model_phase1.pt"), PHASE_1_WEIGHTS, PHASE_2_METRICS + list(RULES))
-    for name, factor in RULES.items():
+    for name, factor in {**RULES, **CROSSINGS}.items():
         weights[name] *= factor
     main(Path("runs/model.pt"), weights, epochs=8, lr=1e-4, patience=3, init_path=Path("runs/model_phase1.pt"))
