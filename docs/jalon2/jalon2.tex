@@ -292,8 +292,8 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   \node[font=\tiny,gris] at (2.2,-0.42) {rapide};
   \node[font=\tiny,gris] at (3.65,-0.42) {lente};
   \node[lab] at (2.9,-0.8) {16 horloges (sin, cos)};
-  \node[draw=trait,fill=white,rounded corners=3pt,inner sep=3pt,font=\scriptsize,align=left] at (3.05,-1.8) {\textbf{rapides} : colonnes \textbf{voisines}\\\textbf{lentes} : colonnes \textbf{éloignées}};
-  \draw[gris,densely dotted,thick] (2.9,-0.98) -- (2.9,-1.5);
+  \node[draw=trait,fill=white,rounded corners=3pt,inner sep=3pt,font=\scriptsize,align=left] at (2.9,1.4) {\textbf{rapides} : colonnes \textbf{voisines}\\\textbf{lentes} : colonnes \textbf{éloignées}};
+  \draw[gris,densely dotted,thick] (2.9,0.78) -- (2.9,1.1);
   \draw[fleche] (4.0,0) -- (4.45,0);
 
   % 4. the small network -> the weights of column k
@@ -332,32 +332,33 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Un modèle qui sait pour quel écran il dessine}
-\begin{columns}[c]
-\begin{column}{0.46\textwidth}
-\small
-\begin{itemize}
-\setlength{\itemsep}{8pt}
-\item $(W, H)$ est donnée en entrée à chaque nœud (comme SDXL, qui reçoit la taille de l'image).
-\item À l'entraînement, \textbf{une taille tirée au hasard par batch} parmi 14 écrans courants (comme FlexiViT et NaViT).
-\item Les nœuds gardent leur taille en pixels : sur un petit écran, le dessin doit être plus serré.
-\end{itemize}
-\end{column}
-\begin{column}{0.52\textwidth}
+\begin{frame}[t]{L'entraînement, étape par étape}
+\vspace{0.25cm}
 \centering
-\begin{tikzpicture}[x=0.0011cm,y=0.0011cm]
-  \foreach \w/\h in {3840/2160,2560/1440,1920/1080,1366/768,1280/720,1024/768,800/600,640/480,500/500,320/240,200/200,100/100} {
-    \draw[bleu,thick] (0,0) rectangle (\w,\h);
-  }
-  \draw[orange,thick] (4000,0) rectangle (4390,844);
-  \draw[orange,thick] (4500,0) rectangle (5580,1920);
-  \node[font=\tiny,anchor=south west] at (0,2160) {4K};
-  \node[font=\tiny,orange,anchor=south] at (5040,1920) {téléphones};
+\footnotesize
+\begin{tikzpicture}[
+  num/.style={circle,fill=nuit,text=white,font=\small\bfseries,inner sep=2pt},
+  etape/.style={draw=trait,fill=white,rounded corners=4pt,inner sep=3.5pt,font=\footnotesize,align=left,text width=9.4cm}]
+  \node[etape,draw=bleu,line width=0.8pt] (e1) at (0,0) {\textbf{Structure} \hfill \textcolor{gris}{depuis zéro, 30 epochs, lr $2\cdot10^{-4}$}\\[2pt]
+    loss : longueur idéale + espacement + place utilisée + multi-niveaux};
+  \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 8 epochs, lr $10^{-4}$}\\[2pt]
+    loss : celle de 1 + chevauchements, angles, formes, croisements ($\times 5$), règles de nos dessins ($\times 5$), tête auxiliaire};
+  \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 4 epochs, lr $10^{-4}$}\\[2pt]
+    loss : celle de 2 + distance à son propre dessin affiné (croisements enlevés, 5 pas d'Adam)};
+  \node[num] at ($(e1.west)+(-0.45,0)$) {1};
+  \node[num] at ($(e2.west)+(-0.45,0)$) {2};
+  \node[num] at ($(e3.west)+(-0.45,0)$) {3};
+  \draw[fleche] (e1) -- (e2); \draw[fleche] (e2) -- (e3);
 \end{tikzpicture}
 
-\scriptsize\textcolor{gris}{Les 14 tailles, à l'échelle.}
-\end{column}
-\end{columns}
+\vspace{0.1cm}
+\raggedright
+\scriptsize
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \textbf{Données, à chaque étape} : les 10\,000 graphes d'entraînement de Rome, par batchs de 4 ; à chaque batch, \textbf{un écran tiré au hasard} parmi 14 tailles (de 100$\times$100 à la 4K, paysage et portrait).
+\item Chaque étape s'arrête plus tôt si la loss sur les 531 graphes de validation ne baisse plus.
+\end{itemize}
 \end{frame}
 
 %---------------------------------------------------------------------
