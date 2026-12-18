@@ -362,39 +362,12 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{La loss : les métriques de la littérature}
-\small La loss est une somme pondérée de métriques différentiables : $\mathcal{L} = \sum_k w_k \, m_k$, \textbf{toutes calculées à l'écran}. Nous avons d'abord trié les métriques existantes.
-
-\vspace{0.4cm}
-\centering
-\begin{tikzpicture}[
-  puce/.style={draw=trait,fill=white,rounded corners=3pt,minimum height=0.6cm,text width=6.1cm,align=left,inner sep=4pt},
-]
-  \node[font=\small\bfseries,bleu] at (0,3.75) {À conserver ou adapter};
-  \node[puce] at (0,3.1) {\footnotesize\textbf{Ideal edge length}\hfill\scriptsize\textcolor{gris}{arêtes régulières}};
-  \node[puce] at (0,2.4) {\footnotesize\textbf{Angular resolution}\hfill\scriptsize\textcolor{gris}{pas d'angle trop petit}};
-  \node[puce] at (0,1.7) {\footnotesize\textbf{Edge crossings}\hfill\scriptsize\textcolor{gris}{moins de croisements}};
-  \node[puce] at (0,1.0) {\footnotesize\textbf{Crossing angle}\hfill\scriptsize\textcolor{gris}{croiser à angle droit}};
-  \node[font=\small\bfseries,gris] at (7.1,3.75) {Écarté};
-  \node[puce] at (7.1,3.1) {\footnotesize\textcolor{gris}{\textbf{Stress}}\hfill\scriptsize\textcolor{gris}{ne voit pas l'écran}};
-  \node[puce] at (7.1,2.4) {\footnotesize\textcolor{gris}{\textbf{Neighborhood preservation}}\hfill\scriptsize\textcolor{gris}{essayé : sans effet}};
-  \node[puce] at (7.1,1.7) {\footnotesize\textcolor{gris}{\textbf{Cluster overlap}}\hfill\scriptsize\textcolor{gris}{pas de clusters}};
-  \draw[bleu,line width=1.2pt] (-3.35,0.65) -- (-3.35,3.45);
-  \draw[trait,line width=1.2pt] (3.75,1.35) -- (3.75,3.45);
-\end{tikzpicture}
-
-\vspace{0.2cm}
-\scriptsize\textcolor{gris}{Le stress, que tout le monde optimise (DeepGD, CoRe-GD), juge les distances du graphe mais rien de l'écran : ni sa taille, ni son format, ni ce qui se chevauche.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss : les métriques choisies pour les nœuds}
+\begin{frame}{Étape 1 · Structure : longueur idéale, espacement, place utilisée}
 \begin{columns}[T]
-%--- Ideal length and spacing
-\begin{column}{0.32\textwidth}
+\begin{column}{0.45\textwidth}
 \centering
 \textbf{Longueur idéale, espacement}\\[4pt]
-\begin{tikzpicture}[scale=0.85,nd/.style={circle,fill=bleu,inner sep=1.6pt}]
+\begin{tikzpicture}[scale=1.25,nd/.style={circle,fill=bleu,inner sep=1.6pt}]
   \draw[trait] (0,0) grid[step=0.6] (2.4,1.8);
   \node[nd] (a) at (0.3,0.3) {}; \node[nd] (b) at (0.9,0.3) {};
   \draw[gris,thick] (a) -- (b);
@@ -403,13 +376,12 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   \draw[orange,dashed] (1.65,1.15) circle (0.6);
 \end{tikzpicture}\\[4pt]
 \scriptsize $\ell = \sqrt{\text{aire de l'écran} / N}$\\[4pt]
-\textcolor{gris}{les arêtes visent $\ell$, les nœuds plus proches que $\ell$ se repoussent (Fruchterman-Reingold)}
+\textcolor{gris}{chaque nœud a « sa case » ; les arêtes visent $\ell$, les nœuds plus proches que $\ell$ se repoussent (Fruchterman-Reingold)}
 \end{column}
-%--- Space usage
-\begin{column}{0.32\textwidth}
+\begin{column}{0.45\textwidth}
 \centering
 \textbf{Place utilisée}\\[4pt]
-\begin{tikzpicture}[scale=0.85]
+\begin{tikzpicture}[scale=1.25]
   \draw[gris,thick] (0,0) rectangle (2.8,1.8);
   \draw[bleu,dashed] (0.5,0.3) rectangle (2.0,1.5);
   \draw[-{Stealth[length=1.5mm]},orange,thick] (2.0,0.9) -- (2.7,0.9);
@@ -419,8 +391,49 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \scriptsize largeur et hauteur de l'écran laissées vides\\[4pt]
 \textcolor{gris}{le dessin remplit l'écran, quel que soit son format}
 \end{column}
-%--- Node overlaps
-\begin{column}{0.32\textwidth}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 1 · Structure : le multi-niveaux, pour la forme d'ensemble}
+\small Ces forces sont \textbf{locales} : un dessin replié peut être parfait localement, et rien ne le pousse à se déplier. Le multi-niveaux apporte la forme d'ensemble.
+
+\vspace{0.3cm}
+\centering
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
+  \begin{scope}
+    \foreach \i/\x/\y in {0/-0.4/0.9,1/0.4/0.9,2/0.9/0.4,3/0.9/-0.4,4/0.4/-0.9,5/-0.4/-0.9,6/-0.9/-0.4,7/-0.9/0.4} \node[nd] (a\i) at (\x,\y) {};
+    \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/0} \draw[nuit,thick] (a\i) -- (a\j);
+    \foreach \i/\j in {0/1,2/3,4/5,6/7} \draw[orange,thick] ($(a\i)!0.5!(a\j)$) circle (0.5);
+    \node[font=\small] at (0,-1.55) {8 nœuds};
+  \end{scope}
+  \draw[fleche] (1.6,0) -- (2.6,0) node[midway,above,font=\scriptsize] {regrouper};
+  \begin{scope}[xshift=3.8cm]
+    \foreach \i/\x/\y in {0/0/0.9,1/0.9/0,2/0/-0.9,3/-0.9/0} \node[nd,minimum size=10pt] (b\i) at (\x,\y) {};
+    \foreach \i/\j in {0/1,1/2,2/3,3/0} \draw[nuit,thick] (b\i) -- (b\j);
+    \draw[orange,thick] ($(b0)!0.5!(b1)$) circle (0.75);
+    \draw[orange,thick] ($(b2)!0.5!(b3)$) circle (0.75);
+    \node[font=\small] at (0,-1.55) {4 groupes};
+  \end{scope}
+  \draw[fleche] (5.1,0) -- (6.1,0) node[midway,above,font=\scriptsize] {regrouper};
+  \begin{scope}[xshift=7.3cm]
+    \node[nd,minimum size=14pt] (c0) at (0.5,0.5) {}; \node[nd,minimum size=14pt] (c1) at (-0.5,-0.5) {};
+    \draw[nuit,thick] (c0) -- (c1);
+    \node[font=\small] at (0,-1.55) {2 groupes};
+  \end{scope}
+  \node[carte,text width=3cm,anchor=west] at (8.9,0) {à chaque niveau :\\\textbf{les mêmes forces}};
+\end{tikzpicture}
+
+\vspace{0.3cm}
+\raggedright
+\small Les nœuds sont regroupés deux par deux le long des arêtes, 4 fois (100 $\to$ 50 $\to$ 25 $\to$ 12 $\to$ 6) ; un groupe est au centre de ses nœuds. Les niveaux grossiers donnent la forme d'ensemble, \textbf{sans aucune distance de graphe}.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 2 · Lisibilité : les chevauchements}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
 \centering
 \textbf{Chevauchement des nœuds}\\[4pt]
 \begin{tikzpicture}[scale=0.85]
@@ -485,51 +498,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \scriptsize $\displaystyle\sum_{\text{pixels}} \sigma\!\Big(\tfrac{-\mathrm{SDF}_i}{s}\Big)\,\sigma\!\Big(\tfrac{-\mathrm{SDF}_j}{s}\Big)$\\[4pt]
 \textcolor{gris}{des nœuds, pixel par pixel avec des SDF}
 \end{column}
-\end{columns}
-
-\vspace{0.35cm}
-\centering\scriptsize\textcolor{gris}{Avec $\ell = \sqrt{\text{aire}/N}$, chaque nœud a « sa case » : le dessin remplit l'écran. Le stress, lui, garde la forme du graphe et laissait 40\,\% d'un écran 16/9 vide.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss : le multi-niveaux, pour la forme d'ensemble}
-\small Ces forces sont \textbf{locales} : un dessin replié peut être parfait localement, et rien ne le pousse à se déplier (38 croisements par graphe, contre 24 avec le stress). Il manquait une information globale.
-
-\vspace{0.3cm}
-\centering
-\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
-  \begin{scope}
-    \foreach \i/\x/\y in {0/-0.4/0.9,1/0.4/0.9,2/0.9/0.4,3/0.9/-0.4,4/0.4/-0.9,5/-0.4/-0.9,6/-0.9/-0.4,7/-0.9/0.4} \node[nd] (a\i) at (\x,\y) {};
-    \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/0} \draw[nuit,thick] (a\i) -- (a\j);
-    \foreach \i/\j in {0/1,2/3,4/5,6/7} \draw[orange,thick] ($(a\i)!0.5!(a\j)$) circle (0.5);
-    \node[font=\small] at (0,-1.55) {8 nœuds};
-  \end{scope}
-  \draw[fleche] (1.6,0) -- (2.6,0) node[midway,above,font=\scriptsize] {regrouper};
-  \begin{scope}[xshift=3.8cm]
-    \foreach \i/\x/\y in {0/0/0.9,1/0.9/0,2/0/-0.9,3/-0.9/0} \node[nd,minimum size=10pt] (b\i) at (\x,\y) {};
-    \foreach \i/\j in {0/1,1/2,2/3,3/0} \draw[nuit,thick] (b\i) -- (b\j);
-    \draw[orange,thick] ($(b0)!0.5!(b1)$) circle (0.75);
-    \draw[orange,thick] ($(b2)!0.5!(b3)$) circle (0.75);
-    \node[font=\small] at (0,-1.55) {4 groupes};
-  \end{scope}
-  \draw[fleche] (5.1,0) -- (6.1,0) node[midway,above,font=\scriptsize] {regrouper};
-  \begin{scope}[xshift=7.3cm]
-    \node[nd,minimum size=14pt] (c0) at (0.5,0.5) {}; \node[nd,minimum size=14pt] (c1) at (-0.5,-0.5) {};
-    \draw[nuit,thick] (c0) -- (c1);
-    \node[font=\small] at (0,-1.55) {2 groupes};
-  \end{scope}
-  \node[carte,text width=3cm,anchor=west] at (8.9,0) {à chaque niveau :\\\textbf{les mêmes forces}};
-\end{tikzpicture}
-
-\vspace{0.3cm}
-\raggedright
-\small Les nœuds sont regroupés deux par deux le long des arêtes, 4 fois (100 $\to$ 50 $\to$ 25 $\to$ 12 $\to$ 6) ; un groupe est au centre de ses nœuds. Les niveaux grossiers donnent la forme d'ensemble, \textbf{sans aucune distance de graphe}.
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss : les métriques pour les arêtes}
-\begin{columns}[T]
-\begin{column}{0.24\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
 \textbf{Arêtes superposées}\\[6pt]
 \begin{tikzpicture}[scale=0.62]
@@ -547,35 +516,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \scriptsize Aire où deux arêtes épaisses se recouvrent (SDF).\\[2pt]
 \textcolor{gris}{écarte les arêtes collées, mais ne décroise pas}
 \end{column}
-\begin{column}{0.24\textwidth}
-\centering
-\textbf{Angles}\\[6pt]
-\begin{tikzpicture}[scale=0.62]
-  \coordinate (o) at (1.2,0.5);
-  \draw[gris,thick] (o) -- ++(15:1.5);
-  \draw[gris,thick] (o) -- ++(40:1.5);
-  \draw[gris,thick] (o) -- ++(150:1.3);
-  \draw[orange,thick] (o) ++(15:0.75) arc (15:40:0.75);
-  \node[font=\scriptsize,orange] at ($(o)+(27:1.95)$) {$\theta_{\min}$};
-  \fill[bleu] (o) circle (2.2pt);
-\end{tikzpicture}\\[6pt]
-\scriptsize Plus petit angle de chaque nœud, comparé à $2\pi / \deg(v)$ (Purchase).\\[2pt]
-\textcolor{gris}{écarte les arêtes d'un même nœud}
-\end{column}
-\begin{column}{0.24\textwidth}
-\centering
-\textbf{Croisements}\\[6pt]
-\begin{tikzpicture}[scale=0.62,nd/.style={circle,fill=bleu,inner sep=1.4pt}]
-  \node[nd] (a) at (0,0.2) {}; \node[nd] (b) at (2.6,1.5) {};
-  \node[nd] (c) at (0.4,1.6) {}; \node[nd] (d) at (1.9,0.65) {};
-  \draw[gris,thick] (a) -- (b); \draw[gris,thick] (c) -- (d);
-  \draw[orange,thick,-{Stealth[length=1.5mm]}] (d) -- (2.15,0.15);
-  \node[font=\scriptsize,orange] at (2.75,0.25) {$\delta$};
-\end{tikzpicture}\\[6pt]
-\scriptsize Pour chaque paire qui se croise, le plus petit déplacement $\delta$ d'une extrémité qui la décroise.\\[2pt]
-\textcolor{gris}{décroise vraiment}
-\end{column}
-\begin{column}{0.24\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
 \textbf{Arête sur un nœud}\\[6pt]
 \begin{tikzpicture}[scale=0.62,nd/.style={circle,fill=bleu,inner sep=1.4pt}]
@@ -592,11 +533,48 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{columns}
 
 \vspace{0.4cm}
+\centering\scriptsize\textcolor{gris}{Les trois sont calculés pixel par pixel, avec la distance signée au bord de chaque forme (SDF).}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 2 · Lisibilité : angles et croisements}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\centering
+\textbf{Angles}\\[6pt]
+\begin{tikzpicture}[scale=0.95]
+  \coordinate (o) at (1.2,0.5);
+  \draw[gris,thick] (o) -- ++(15:1.5);
+  \draw[gris,thick] (o) -- ++(40:1.5);
+  \draw[gris,thick] (o) -- ++(150:1.3);
+  \draw[orange,thick] (o) ++(15:0.75) arc (15:40:0.75);
+  \node[font=\scriptsize,orange] at ($(o)+(27:1.95)$) {$\theta_{\min}$};
+  \fill[bleu] (o) circle (2.2pt);
+\end{tikzpicture}\\[6pt]
+\scriptsize Plus petit angle de chaque nœud, comparé à $2\pi / \deg(v)$ (Purchase).\\[2pt]
+\textcolor{gris}{écarte les arêtes d'un même nœud}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\textbf{Croisements}\\[6pt]
+\begin{tikzpicture}[scale=0.95,nd/.style={circle,fill=bleu,inner sep=1.4pt}]
+  \node[nd] (a) at (0,0.2) {}; \node[nd] (b) at (2.6,1.5) {};
+  \node[nd] (c) at (0.4,1.6) {}; \node[nd] (d) at (1.9,0.65) {};
+  \draw[gris,thick] (a) -- (b); \draw[gris,thick] (c) -- (d);
+  \draw[orange,thick,-{Stealth[length=1.5mm]}] (d) -- (2.15,0.15);
+  \node[font=\scriptsize,orange] at (2.75,0.25) {$\delta$};
+\end{tikzpicture}\\[6pt]
+\scriptsize Pour chaque paire qui se croise, le plus petit déplacement $\delta$ d'une extrémité qui la décroise.\\[2pt]
+\textcolor{gris}{décroise vraiment}
+\end{column}
+\end{columns}
+
+\vspace{0.4cm}
 \centering\scriptsize\textcolor{gris}{En plus : les \textbf{croisements anticipés} (deux arêtes à moins de $\ell/4$ sont déjà pénalisées, pour démêler petit à petit) et les \textbf{angles de croisement} ($\cos^2$ de l'angle : croiser à angle droit se lit mieux, Huang et al. 2014).}
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{La loss : des formes lisibles}
+\begin{frame}{Étape 2 · Lisibilité : des formes}
 \begin{columns}[T]
 \begin{column}{0.31\textwidth}
 \centering
@@ -631,7 +609,6 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \vspace{0.5cm}
 \small Quand on dessine un graphe à la main, on aligne les nœuds et on trace droit (van Ham et Rogowitz 2008) ; alignement et symétrie aident à le mémoriser (Marriott et al. 2012). Termes \textbf{souples}, comme HOLA (Kieffer et al. 2016) : ils n'attirent que ce qui est presque en place.
 
-\scriptsize\textcolor{gris}{Essayés puis retirés : une grille (presque aucun effet), la densité et le voisinage (aucun effet).}
 \end{frame}
 
 %---------------------------------------------------------------------
