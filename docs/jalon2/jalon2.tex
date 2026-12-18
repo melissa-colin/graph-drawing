@@ -693,25 +693,24 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \scriptsize
 \setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{0.85}
-\newcommand{\att}{\textcolor{red}{[\,\dots\,]}}
 \begin{tabular}{@{}l c c c c c@{}}
 \toprule
  & \textbf{Aléatoire} & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
 \midrule
 \multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
-Croisements d'arêtes $\downarrow$ & \att & \att & \att & \att & \att \\
-Nœuds superposés $\downarrow$ & \att & \att & \att & \att & \att \\
-Arêtes sur un nœud $\downarrow$ & \att & \att & \att & \att & \att \\
-Écran utilisé $\uparrow$ & \att & \att & \att & \att & \att \\
-Stress normalisé $\downarrow$ & \att & \att & \att & \att & \att \\
+Croisements d'arêtes $\downarrow$ & 627,8 & \textbf{20,5} & 30,0 & 30,1 & 29,0 \\
+Nœuds superposés $\downarrow$ & 0,039\,\% & \textbf{0,001\,\%} & \textbf{0,001\,\%} & 0,012\,\% & \textbf{0,001\,\%} \\
+Arêtes sur un nœud $\downarrow$ & 27,16 & \textbf{0,14} & 3,95 & 5,57 & 4,06 \\
+Écran utilisé $\uparrow$ & 88\,\% & 60\,\% & 61\,\% & \textbf{63\,\%} & 59\,\% \\
+Stress normalisé $\downarrow$ & 0,436 & 0,116 & 0,062 & 0,060 & \textbf{0,059} \\
 \midrule
 \multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
-Longueurs d'arêtes $\downarrow$ & \att & \att & \att & \att & \att \\
-Voisinage préservé $\uparrow$ & \att & \att & \att & \att & \att \\
-Angle de croisement $\downarrow$ & \att & \att & \att & \att & \att \\
-Rapport d'aspect $\uparrow$ & \att & \att & \att & \att & \att \\
-Résolution angulaire $\uparrow$ & \att & \att & \att & \att & \att \\
-Résolution des sommets $\uparrow$ & \att & \att & \att & \att & \att \\
+Longueurs d'arêtes $\downarrow$ & 0,502 & 0,431 & 0,168 & 0,190 & \textbf{0,163} \\
+Voisinage préservé $\uparrow$ & 0,048 & \textbf{0,463} & 0,414 & 0,427 & 0,427 \\
+Angle de croisement $\downarrow$ & 0,949 & \textbf{0,509} & 0,581 & 0,611 & 0,557 \\
+Rapport d'aspect $\uparrow$ & 0,619 & 0,697 & 0,736 & 0,738 & \textbf{0,744} \\
+Résolution angulaire $\uparrow$ & 0,013 & 0,204 & 0,212 & 0,158 & \textbf{0,215} \\
+Résolution des sommets $\uparrow$ & 0,016 & 0,047 & 0,051 & 0,039 & \textbf{0,052} \\
 \midrule
 \multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
 Temps par graphe & 0,1 ms & 48 ms & 20 ms & \textbf{19 ms} & 45 ms \\
@@ -721,7 +720,7 @@ Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
 
 \vspace{0.1cm}
 \begin{minipage}{0.8\textwidth}
-\tiny\textcolor{gris}{1\,000 graphes de test de Rome, moyenne sur 6 écrans : $500\times500$, $800\times600$, $1280\times720$, $1920\times1080$, téléphone $390\times844$, portrait $1080\times1920$. Notre modèle dessine pour chaque écran (moyenne de 3 entraînements) ; les autres méthodes sont mises à l'échelle de l'écran sans déformation. \textcolor{red}{[\,\dots\,]} : calcul en cours. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; (GD)$^2$ : Ahmed et al., 2020. Temps d'un graphe à la fois ($500\times500$), prétraitement compris, RTX 6000 Ada.}
+\tiny\textcolor{gris}{1\,000 graphes de test de Rome, moyenne sur 6 écrans : $500\times500$, $800\times600$, $1280\times720$, $1920\times1080$, téléphone $390\times844$, portrait $1080\times1920$. Notre modèle dessine pour chaque écran (moyenne de 3 entraînements) ; les autres méthodes sont mises à l'échelle de l'écran sans déformation. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; (GD)$^2$ : Ahmed et al., 2020. Temps d'un graphe à la fois ($500\times500$), prétraitement compris, RTX 6000 Ada.}
 \end{minipage}
 \end{frame}
 
