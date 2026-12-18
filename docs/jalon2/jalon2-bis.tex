@@ -58,6 +58,7 @@
 \item \textbf{Le modèle} : un GNN qui place les nœuds en pixels, pour tout écran
 \item \textbf{L'entraînement} : trois étapes, puis le dessin
 \item \textbf{Résultats} : dessins, comparaison sur 6 écrans, ce qu'on retient
+\item \textbf{Impact environnemental}
 \item \textbf{Pour la suite}
 \end{enumerate}
 \end{frame}
@@ -796,6 +797,68 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \end{itemize}
 \end{column}
 \end{columns}
+\end{frame}
+
+\section{Impact environnemental}
+
+%---------------------------------------------------------------------
+\begin{frame}{Impact environnemental : ce que coûte l'entraînement}
+\newcommand{\att}{\textcolor{red}{[\,\dots\,]}}
+\small
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Mesuré avec \textbf{codecarbon} (\texttt{src/carbon.py}), hors ligne, avec l'intensité carbone du réseau français.
+\item Sur deepeirb : un seul GPU RTX 6000 Ada (l'autre est laissé aux autres étudiants) et un processeur Xeon w7-3555.
+\end{itemize}
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Étape} & \textbf{Durée} & \textbf{Énergie} & \textbf{CO$_2$} \\
+\midrule
+1. Structure (30 epochs au plus) & \att & \att & \att \\
+2. Lisibilité (8 epochs au plus) & \att & \att & \att \\
+3. Distillation (4 epochs) & \att & \att & \att \\
+\midrule
+\textbf{Un entraînement complet} & \att & \att & \att \\
+\textbf{Le modèle final (3 graines)} & \att & \att & \att \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\scriptsize\textcolor{gris}{Mesuré sur 300 pas de chaque étape, puis ramené à l'étape entière (2\,500 pas par epoch). \textcolor{red}{[\,\dots\,]} : mesure en cours.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Impact environnemental : ce que coûte un dessin}
+\newcommand{\att}{\textcolor{red}{[\,\dots\,]}}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+ & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
+\midrule
+Énergie par dessin & \att & \att & \att & \att \\
+CO$_2$ par dessin & \att & \att & \att & \att \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.4cm}
+\raggedright
+\small \textbf{Ce qu'on a fait pour réduire le coût}
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Tête séparable} : 841\,k paramètres au lieu de 17\,M, 3\,Mo de mémoire GPU au lieu de 289\,Mo.
+\item \textbf{Plus de correction au dessin} : le modèle a appris à se corriger (étape 3), 48\,ms par graphe au lieu de 158\,ms.
+\item \textbf{Un seul GPU}, de petits lots, arrêt anticipé dès que la validation ne progresse plus.
+\end{itemize}
+
+\vspace{0.1cm}
+\scriptsize\textcolor{gris}{200 graphes de test, un à la fois, prétraitement compris. \textcolor{red}{[\,\dots\,]} : mesure en cours.}
 \end{frame}
 
 \section{Pour la suite}
