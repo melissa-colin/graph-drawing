@@ -587,54 +587,17 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 %---------------------------------------------------------------------
 \begin{frame}{Étape 2 · Lisibilité : la tête auxiliaire}
 \centering
-\resizebox{0.95\textwidth}{!}{%
-\begin{tikzpicture}[lab/.style={font=\scriptsize,align=center}]
-  % the two ends of an edge
-  \foreach \i/\c in {0/35,1/70,2/15,3/55,4/85,5/25} {
-    \fill[orange!\c!white,draw=orange] (0.9+0.26*\i,1.1) rectangle ++(0.26,0.26);
-  }
-  \foreach \i/\c in {0/60,1/20,2/80,3/40,4/10,5/65} {
-    \fill[orange!\c!white,draw=orange] (0.9+0.26*\i,0.3) rectangle ++(0.26,0.26);
-  }
-  \node[lab,anchor=east] at (0.8,1.23) {nœud $u$};
-  \node[lab,anchor=east] at (0.8,0.43) {nœud $v$};
-  \node[lab] at (1.68,-0.1) {64 nombres chacun (GNN)};
-  \node[carte,font=\scriptsize] (mlp) at (3.85,0.83) {petit\\réseau};
-  \draw[fleche] (2.5,1.23) -- (mlp.west);
-  \draw[fleche] (2.5,0.43) -- (mlp.west);
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[carte] (n) {\textbf{nœuds $u$ et $v$}\\\scriptsize les deux bouts d'une arête};
+  \node[carte,right=of n] (r) {\textbf{petit réseau}};
+  \node[carte,right=of r,draw=bleu,fill=bleuclair] (p) {\textbf{défauts prédits}\\\scriptsize croisements, nœud collé, longueur};
+  \node[carte,below=0.9cm of p] (m) {\textbf{défauts mesurés}\\\scriptsize sur le dessin};
+  \draw[fleche] (n) -- (r); \draw[fleche] (r) -- (p);
+  \draw[orange,thick,<->] (p) -- node[right,font=\small,text=nuit] {loss = écart$^2$} (m);
+\end{tikzpicture}
 
-  % predicted vs measured defects of the edge u-v
-  \foreach \y/\name/\p/\m in {1.45/croisements/0.9/1.1,0.83/nœud collé/0.5/0.35,0.21/longueur/0.7/0.75} {
-    \node[lab,anchor=east] at (7.4,\y+0.0) {\name};
-    \fill[bleu!75] (7.5,\y) rectangle ++(\p,0.17);
-    \fill[gris!45] (7.5,\y-0.19) rectangle ++(\m,0.17);
-  }
-  \draw[fleche] (mlp.east) -- (5.0,0.83);
-  \node[lab,bleu] at (7.85,2.0) {\textbf{prédit}};
-  \node[lab,gris] at (8.85,2.0) {\textbf{mesuré}};
-
-  % the drawing, where the defects are measured
-  \begin{scope}[shift={(10.3,0.2)},nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
-    \node[nd,label={[lab]left:$u$}] (u) at (0,0) {}; \node[nd,label={[lab]right:$v$}] (v) at (1.6,1.1) {};
-    \draw[nuit,very thick] (u) -- (v);
-    \node[nd] (a) at (0.3,1.1) {}; \node[nd] (b) at (1.3,-0.1) {};
-    \draw[gris,thick] (a) -- (b);
-    \node[nd,fill=orange] at (1.05,0.95) {};
-    \node[lab,gris] at (0.8,-0.5) {le dessin};
-  \end{scope}
-  \draw[-{Stealth[length=2mm]},thick,gris] (10.0,0.6) -- (9.35,0.6);
-
-  \node[lab] at (6.0,-0.85) {loss : (prédit $-$ mesuré)$^2$ $\times$ 0,1, ajoutée à celle de l'étape 2};
-\end{tikzpicture}}
-
-\vspace{0.3cm}
-\raggedright
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item Pour bien prédire les défauts d'une arête, le GNN doit garder dans ses nœuds \textbf{où passent leurs arêtes} : la tête l'oblige à « voir » les arêtes.
-\item Les défauts sont mesurés exactement sur le dessin du modèle (sans gradient) ; la tête ne sert qu'à l'entraînement, pas au dessin.
-\end{itemize}
+\vspace{0.6cm}
+\small Pour bien prédire, le GNN doit savoir \textbf{où passent les arêtes}. Elle ne sert qu'à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
