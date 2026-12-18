@@ -256,38 +256,40 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
   % ---------------- formule
   \node[font=\small] at (4.55,-1.85) {$\displaystyle x \;=\; \sum_{\text{colonnes } k} \mathrm{softmax}(s)_k \cdot x_k$ \quad (pareil pour $y$ avec les lignes)};
-  \node[font=\scriptsize,gris] at (4.55,-2.4) {moyenne pondérée : différentiable, contrairement à argmax};
-  \node[font=\tiny,gris] at (4.55,-2.75) {Integral Pose Regression (Sun et al., 2018) \quad·\quad DSNT (Nibali et al., 2018)};
+  \node[font=\scriptsize,gris] at (4.55,-2.7) {moyenne pondérée : différentiable, contrairement à argmax};
+  \node[font=\tiny,gris] at (4.55,-3.15) {Integral Pose Regression (Sun et al., 2018) \quad·\quad DSNT (Nibali et al., 2018)};
 \end{tikzpicture}
 \end{frame}
 
 
 %---------------------------------------------------------------------
 \begin{frame}{Une sortie pour n'importe quelle taille d'écran}
-\small Avec un poids appris par colonne de pixels, la tête avait exactement 500 colonnes : la taille de l'image était figée dans les poids. Maintenant, le poids d'une colonne est \textbf{calculé à partir de sa position} :
+\footnotesize Avec un poids appris par colonne de pixels, la tête avait exactement 500 colonnes : la taille de l'image était figée dans les poids. Maintenant, le poids d'une colonne est \textbf{calculé à partir de sa position} :
 
-\vspace{0.2cm}
+\vspace{0.1cm}
 \centering
 \begin{tikzpicture}[node distance=0.4cm]
   \node[carte,text width=1.8cm] (x) {colonne $k$\\\scriptsize à $x_k$ pixels};
-  \node[carte,text width=2.2cm,right=of x] (f) {sinus, cosinus\\\scriptsize de $x_k$ (16 fréquences)};
+  \node[carte,text width=2.6cm,right=of x] (f) {sinus, cosinus\\\scriptsize de $x_k$ (16 fréquences)};
   \node[carte,text width=1.5cm,right=of f] (mlp) {petit\\réseau};
   \node[carte,text width=1cm,right=of mlp,draw=bleu,fill=bleuclair] (w) {$w_k$};
   \node[carte,text width=1.6cm,right=of w] (sc) {score\\$h \cdot w_k$};
   \draw[fleche] (x) -- (f); \draw[fleche] (f) -- (mlp); \draw[fleche] (mlp) -- (w); \draw[fleche] (w) -- (sc);
 \end{tikzpicture}
 
-\vspace{0.2cm}
+\vspace{0.1cm}
 \raggedright
 \footnotesize
 \begin{itemize}
-\setlength{\itemsep}{1pt}
+\setlength{\itemsep}{0pt}
 \item Le softmax porte sur les \textbf{vraies colonnes} de l'image demandée (pareil pour les lignes) ; la position, moyenne de colonnes prises entre les marges, est \textbf{dans le cadre par construction}.
-\item Idées de LIIF (une image comme fonction des coordonnées, Chen et al. 2021) et des Fourier features (Tancik et al. 2020). Les coordonnées restent en pixels.
+\item Idées de \textbf{LIIF} (une image comme fonction des coordonnées) et des \textbf{Fourier features} (sinus et cosinus pour distinguer des colonnes voisines). Les coordonnées restent en pixels.
 \item Une \textbf{marge vide de 3\,\%} du plus petit côté de l'écran (au moins le rayon d'un nœud) : le dessin ne colle jamais au bord.
 \end{itemize}
 
 \scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch) ; 789\,k paramètres au lieu de 841\,k.}
+
+\centering\tiny\textcolor{gris}{LIIF (Chen et al., 2021) \quad·\quad Fourier features (Tancik et al., 2020)}
 \end{frame}
 
 %---------------------------------------------------------------------
