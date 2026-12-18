@@ -264,7 +264,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
 %---------------------------------------------------------------------
 \begin{frame}{Une sortie pour n'importe quelle taille d'écran}
-\footnotesize Avec un poids appris par colonne de pixels, la tête avait exactement 500 colonnes : la taille de l'image était figée dans les poids. Maintenant, le poids d'une colonne est \textbf{calculé à partir de sa position} :
+\footnotesize Le poids de chaque colonne de l'écran est \textbf{calculé à partir de sa position en pixels} : la tête marche donc pour n'importe quelle largeur (pareil pour les lignes).
 
 \vspace{0.1cm}
 \centering
@@ -287,7 +287,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \item Une \textbf{marge vide de 3\,\%} du plus petit côté de l'écran (au moins le rayon d'un nœud) : le dessin ne colle jamais au bord.
 \end{itemize}
 
-\scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch) ; 789\,k paramètres au lieu de 841\,k.}
+\scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch).}
 
 \centering\tiny\textcolor{gris}{LIIF (Chen et al., 2021) \quad·\quad Fourier features (Tancik et al., 2020)}
 \end{frame}
