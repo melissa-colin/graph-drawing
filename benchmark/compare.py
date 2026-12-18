@@ -1,4 +1,4 @@
-"""Benchmark: random / our model (alone, then + refinement) / Kamada-Kawai / DeepGD / CoRe-GD on the 1000 test graphs of Rome.
+"""Benchmark: random / our model / Kamada-Kawai / DeepGD / CoRe-GD on the 1000 test graphs of Rome.
 
 Our split (src/data.py, split_dataset) is the one of CoRe-GD and DeepGD: no learned model saw these graphs.
 DeepGD and CoRe-GD use the pretrained Rome checkpoints shipped with the CoRe-GD repo.
@@ -41,7 +41,7 @@ sys.path[:0] = [str(EXT / "CoRe-GD"), str(EXT / "deepgd"), str(HERE.parent / "sr
 
 from data import Layout, graph_input, load_dataset, save_png, split_dataset
 from evaluation import MEASURES
-from infer import ROUNDS, STEPS, draw, load_model
+from infer import ROUNDS, draw, load_model
 from neuraldrawer.network.model import get_model
 from neuraldrawer.network.preprocessing import preprocess_dataset
 import neuraldrawer.network.preprocessing as core_prep
@@ -80,12 +80,11 @@ if len(sys.argv) < 2:
 CHECKPOINT = sys.argv[1]
 ours = load_model(Path(CHECKPOINT)).to(dev)
 print("our checkpoint:", CHECKPOINT, "| loss weights:", torch.load(CHECKPOINT, map_location="cpu").get("loss_weights"))
-def ours_pos(g, steps=0):
-    """Our model with ROUNDS rounds, then `steps` refinement steps on the positions (src/infer.py).
-    Preprocessing included, as for the other methods: features from the bare graph (degree, Laplacian
-    eigenvectors, noise), plus the graph distances when refining (the stress of the refinement needs them)."""
-    h = graph_input(nxg(g), g.name, pe_dim=g.pe_dim, distances=steps > 0)
-    return draw(ours, h.to(dev), ROUNDS, steps).positions.cpu()
+def ours_pos(g):
+    """Our model as src/infer.py draws a graph. Preprocessing included, as for the other methods: features from
+    the bare graph (degree, Laplacian eigenvectors, noise)."""
+    h = graph_input(nxg(g), g.name, pe_dim=g.pe_dim, distances=False)
+    return draw(ours, h.to(dev), ROUNDS).positions.cpu()
 def random_pos(g, rng):
     return torch.tensor([[rng.uniform(M, W - M), rng.uniform(M, H - M)] for _ in range(g.num_nodes)])
 def kk_pos(g):
@@ -141,11 +140,9 @@ DATA = HERE.parent / "data" / "rome"
 gs = load_dataset(DATA)
 graphs = [gs[path.stem] for path in split_dataset(DATA)[2]]  # test split, shared with CoRe-GD and DeepGD
 rng = random.Random(0)
-methods = [("Aléatoire", lambda g: random_pos(g, rng)), ("Notre modèle", ours_pos),
-           ("Notre modèle + affinage", lambda g: ours_pos(g, STEPS)), ("Kamada-Kawai", kk_pos),
+methods = [("Aléatoire", lambda g: random_pos(g, rng)), ("Notre modèle", ours_pos), ("Kamada-Kawai", kk_pos),
            ("DeepGD", deepgd_pos), ("CoRe-GD", core_pos)]
 params = {"Aléatoire": 0, "Kamada-Kawai": 0, "Notre modèle": sum(p.numel() for p in ours.parameters()),
-          "Notre modèle + affinage": sum(p.numel() for p in ours.parameters()),
           "DeepGD": sum(p.numel() for p in dgd.parameters()), "CoRe-GD": sum(p.numel() for p in core.parameters())}
 for k, f in methods[1:]:  # warm-up: first CUDA calls are slow
     f(graphs[0])

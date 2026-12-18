@@ -6,8 +6,8 @@
 2. A fine-tuning adds the screen metrics, each at 10 % of the phase-1 loss (balanced on the phase-1
    drawings, DeepGD's Adaptive Weight), and the rules taken from our hand drawings (RULES), balanced the
    same way then multiplied by their factor.
-3. The model learns its own refined drawings: at every step, the target is its drawing refined as in
-   infer.draw (crossing removal, then the local Adam steps), and the distance to it is added to the loss.
+3. The model learns its own refined drawings: at every step, the target is its drawing refined (crossing
+   removal, then a few Adam steps on the local defects), and the distance to it is added to the loss.
 Without multilevel, the screen metrics alone fold the drawings (about 38 crossings per Rome test graph
 against 24 with the stress); with it, about 25, without any graph distance.
 """
@@ -23,9 +23,10 @@ from torch_geometric.loader import DataLoader
 from tqdm import tqdm
 
 from data import flip_pe_signs, load_dataset, redraw_noise, split_dataset
-from infer import LOCAL_TERMS, NODE_EDGE_GAP, STEPS, refine, untangle
-from metrics import METRICS, ideal_length, loss, node_graph
-from model import LayoutModel
+from data import Layout, frame_margin
+from infer import _crosses
+from metrics import METRICS, _crossing_pairs, ideal_length, loss, node_graph
+from model import LayoutModel, inside
 
 PHASE_1_WEIGHTS = {"edge_lengths": 1, "node_spacing": 1, "space_usage": 1, "multilevel": 1}
 PHASE_2_METRICS = ["node_overlaps", "edge_overlaps", "edge_angles", "edge_crossings", "edge_node_overlaps",
@@ -38,9 +39,15 @@ RULES = {"straight_chains": 5, "hub_space": 5, "hub_symmetry": 5, "oval_cycle": 
 CROSSINGS = {"edge_crossings": 5, "near_crossings": 5, "edge_node_overlaps": 5}
 AUX_WEIGHT = 0.1  # weight of the auxiliary loss
 # phase 3: weight of the distance to the refined drawing, in ideal edge lengths squared (about 30 % of the loss), and
-# its epochs. Without refinement, 3 seeds, 1000 Rome test graphs: 22.7 -> 20.6 crossings; with it, 19.9 -> 18.3
+# its epochs (3 seeds, 1000 Rome test graphs: 22.7 -> 20.6 crossings)
 DISTILL = 5
 DISTILL_EPOCHS = 4
+# the refinement that phase 3 imitates: crossing removal (uncross), then a few Adam steps on the terms of the loss
+# that fix local defects, with nodes kept away from the edges that do not touch them (metrics.node_edge_gap)
+UNCROSS_PASSES = 5
+STEPS = 5
+LOCAL_TERMS = ("node_overlaps", "edge_node_overlaps", "node_edge_gap", "edge_crossings", "near_crossings")
+NODE_EDGE_GAP = 0.047
 # image sizes (width, height) seen in training, one drawn at random per batch: common screens and windows,
 # from a small square to a 4K screen, landscape and portrait (phones). One model for every size by drawing
 # the size at random during training, as FlexiViT (Beyer et al., "FlexiViT: One Model for All Patch Sizes",
@@ -51,9 +58,91 @@ SIZES = [(100, 100), (200, 200), (320, 240), (500, 500), (640, 480), (800, 600),
          (1366, 768), (1920, 1080), (2560, 1440), (3840, 2160), (390, 844), (1080, 1920)]
 
 
+def _segment_distance(p, a, b):
+    """Distance from the points p to the segments [a, b] (broadcast)."""
+    ab = b - a
+    t = (((p - a) * ab).sum(-1) / (ab * ab).sum(-1).clamp_min(1e-9)).clamp(0, 1)
+    return (a + t[..., None] * ab - p).norm(dim=-1)
+
+
+@torch.no_grad()
+def uncross(positions, graph, width, height, tries=24, far=24):
+    """Crossing removal, an idea of Melissa's (vertex movement, Radermacher et al., "Geometric Heuristics for
+    Rectilinear Crossing Minimization", JEA 2019): each node on a crossing edge tries `tries` positions
+    near it and near the middle of its neighbours, and `far` anywhere on the screen (a crossing sometimes
+    needs a node moved across the drawing), and goes to the one where its edges cross the fewest other
+    edges, if that is fewer than now and it stays clear of the other nodes. Straight edges, in place,
+    works on a batch."""
+    pos = positions
+    index, num_graphs = node_graph(graph, pos.device)
+    u, v = graph.edge_index.to(pos.device)
+    _, _, i, j = _crossing_pairs(Layout(pos, width, height), graph)
+    if i.numel() == 0:
+        return
+    ell = ideal_length(Layout(pos, width, height), graph, index, num_graphs, pos)
+    margin = frame_margin(width, height)
+    gap = 3 * (graph.node_size.to(pos.device, pos.dtype) if torch.is_tensor(graph.node_size) else pos.new_full((pos.shape[0],), float(graph.node_size)))
+    movers = torch.unique(torch.cat((u[i], v[i], u[j], v[j])))
+    generator = torch.Generator(device="cpu").manual_seed(0)
+    for a in movers[torch.randperm(movers.numel(), generator=generator)].tolist():
+        nb = torch.cat((v[u == a], u[v == a]))
+        if nb.numel() == 0:
+            continue
+        g = index[a]
+        mine = (index[u] == g) & (u != a) & (v != a)
+        eu, ev = u[mine], v[mine]
+        touch = (eu[None, :] == nb[:, None]) | (ev[None, :] == nb[:, None])  # (deg, E'): edges sharing the neighbour
+        angle = torch.rand(tries, generator=generator).to(pos.device) * 2 * torch.pi
+        radius = torch.rand(tries, generator=generator).to(pos.device) * ell[g] * 0.6
+        centre = torch.where(torch.arange(tries, device=pos.device)[:, None] % 2 == 0, pos[a], pos[nb].mean(0))
+        anywhere = torch.rand(far, 2, generator=generator).to(pos.device) * pos.new_tensor([width - 2 * margin, height - 2 * margin]) + margin
+        cand = torch.cat((pos[a][None], centre + radius[:, None] * torch.stack((angle.cos(), angle.sin()), 1), anywhere))
+        cand[:, 0].clamp_(margin, width - margin); cand[:, 1].clamp_(margin, height - margin)
+        # crossings of the node's edges for each candidate: (C, deg, E')
+        cross = _crosses(cand[:, None, None], pos[nb][None, :, None], pos[eu][None, None], pos[ev][None, None]) & ~touch[None]
+        count = cross.sum((1, 2))
+        others = (index == g) & (torch.arange(pos.shape[0], device=pos.device) != a)
+        clear = (torch.cdist(cand, pos[others]) >= gap[others][None]).all(1)
+        # and away from the edges: the node from the edges that do not touch it, its edges from the other nodes
+        far_edges = (_segment_distance(cand[:, None], pos[eu][None], pos[ev][None]) >= gap[a]).all(1)
+        rest = others.clone(); rest[nb] = False
+        far_nodes = (_segment_distance(pos[rest][None, None], cand[:, None, None], pos[nb][None, :, None]) >= gap[rest][None, None]).all(2).all(1)
+        clear = clear & far_edges & far_nodes
+        count = torch.where(clear | (torch.arange(cand.shape[0], device=pos.device) == 0), count, count.new_tensor(10 ** 9))
+        best = int(count.argmin())
+        if best != 0 and count[best] < count[0]:
+            pos[a] = cand[best]
+
+
+def untangle(layout, graph):
+    """Crossing-removal passes (uncross) until none removes a crossing, at most UNCROSS_PASSES. Works on a batch."""
+    positions = layout.positions.detach().clone()
+    for _ in range(UNCROSS_PASSES):
+        before = positions.clone()
+        uncross(positions, graph, layout.width, layout.height)
+        if torch.equal(before, positions):
+            break
+    return Layout(positions, layout.width, layout.height)
+
+
+def refine(layout, graph, weights, steps=STEPS, lr=1.0):
+    """Adam steps on the positions (lr: about 1 pixel per step), kept inside the frame. Works on a batch."""
+    margin = frame_margin(layout.width, layout.height)
+    positions = layout.positions.detach().clone().requires_grad_(True)
+    optimizer = torch.optim.Adam([positions], lr=lr)
+    with torch.enable_grad():
+        for _ in range(steps):
+            optimizer.zero_grad()
+            loss(Layout(positions, layout.width, layout.height), graph, weights).backward()
+            optimizer.step()
+            with torch.no_grad():
+                positions.copy_(inside(positions, layout.width, layout.height, margin))
+    return Layout(positions.detach(), layout.width, layout.height)
+
+
 def distill_loss(layout, batch, weights):
     """Mean over the nodes of (distance to the refined drawing / ideal edge length)^2; the refined drawing is
-    the drawing itself refined as in infer.draw, without gradient."""
+    the drawing itself refined (untangle, then refine), without gradient."""
     with torch.no_grad():
         local = {k: v for k, v in {**weights, "node_edge_gap": NODE_EDGE_GAP}.items() if k in LOCAL_TERMS}
         target = refine(untangle(layout, batch), batch, local, STEPS).positions

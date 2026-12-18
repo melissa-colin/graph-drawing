@@ -1,5 +1,5 @@
 """Le pipeline tourne de bout en bout sur un petit graphe (CPU, sans les données Rome) :
-le modèle dessine dans le cadre, l'affinage baisse la loss sans sortir du cadre."""
+le modèle dessine dans le cadre, le décollage enlève une arête posée sur un nœud."""
 import sys
 from pathlib import Path
 
@@ -8,10 +8,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from data import Layout, load_graphml  # noqa: E402
-from infer import refine  # noqa: E402
-from metrics import loss  # noqa: E402
+from infer import unstick  # noqa: E402
+from metrics import edge_node_overlaps  # noqa: E402
 from model import LayoutModel  # noqa: E402
-from train import PHASE_1_WEIGHTS  # noqa: E402
 
 
 def grid(tmp_path):
@@ -32,10 +31,11 @@ def test_le_modele_dessine_dans_le_cadre(tmp_path):
         assert (p >= 0).all() and (p[:, 0] <= width).all() and (p[:, 1] <= height).all()
 
 
-def test_l_affinage_baisse_la_loss_et_reste_dans_le_cadre(tmp_path):
+def test_le_decollage_enleve_une_arete_posee_sur_un_noeud(tmp_path):
     g = grid(tmp_path)
-    torch.manual_seed(0)
-    start = Layout(4 + torch.rand(16, 2) * 125, 500, 500)  # tassé dans un coin : chevauchements, croisements
-    after = refine(start, g, PHASE_1_WEIGHTS, steps=60)
-    assert float(loss(after, g, PHASE_1_WEIGHTS)) < float(loss(start, g, PHASE_1_WEIGHTS))
-    assert (after.positions >= 4 - 1e-4).all() and (after.positions <= 496 + 1e-4).all()
+    pos = torch.tensor([[50.0 + 100 * c, 50.0 + 100 * r] for r in range(4) for c in range(4)])
+    pos[5] = torch.tensor([100.0, 51.0])  # posé sur l'arête 0-1, qui ne le touche pas
+    before, after = Layout(pos, 500, 500), unstick(Layout(pos, 500, 500), g)
+    assert float(edge_node_overlaps(before, g)) > 1
+    assert float(edge_node_overlaps(after, g)) < 0.5  # il ne reste que le bord flou des formes
+    assert (after.positions >= 0).all() and (after.positions <= 500).all()
