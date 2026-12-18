@@ -41,6 +41,9 @@
 \institute{ENSEIRB-MATMECA 3A, projet semestriel \quad·\quad Encadrant : Romain Giot (LaBRI)}
 \date{18 décembre 2026}
 
+\newcommand{\rejete}[1]{\item[\textcolor{rouge}{\faWindowClose[regular]}] \textcolor{gris}{\sout{#1}}}
+\newcommand{\crayon}{\textcolor{orange}{\faPencil*}}
+
 \begin{document}
 
 \maketitle
@@ -332,33 +335,30 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}[t]{L'entraînement, étape par étape}
-\vspace{0.25cm}
+\begin{frame}[t]{L'entraînement et le dessin, étape par étape}
+\vspace{0.05cm}
 \centering
 \footnotesize
 \begin{tikzpicture}[
   num/.style={circle,fill=nuit,text=white,font=\small\bfseries,inner sep=2pt},
-  etape/.style={draw=trait,fill=white,rounded corners=4pt,inner sep=3.5pt,font=\footnotesize,align=left,text width=9.4cm}]
+  etape/.style={draw=trait,fill=white,rounded corners=4pt,inner sep=3pt,font=\scriptsize,align=left,text width=9.4cm}]
   \node[etape,draw=bleu,line width=0.8pt] (e1) at (0,0) {\textbf{Structure} \hfill \textcolor{gris}{depuis zéro, 30 epochs, lr $2\cdot10^{-4}$}\\[2pt]
     loss : longueur idéale + espacement + place utilisée + multi-niveaux};
   \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 8 epochs, lr $10^{-4}$}\\[2pt]
     loss : celle de 1 + chevauchements, angles, formes, croisements ($\times 5$), règles de nos dessins ($\times 5$), tête auxiliaire};
   \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 4 epochs, lr $10^{-4}$}\\[2pt]
     loss : celle de 2 + distance à son propre dessin affiné (croisements enlevés, 5 pas d'Adam)};
+  \node[etape,draw=orange,dashed,line width=0.8pt,below=0.25cm of e3] (e4) {\textbf{Au dessin} \hfill \textcolor{gris}{sans apprentissage}\\[2pt]
+    le modèle (12 tours), puis arêtes décollées des nœuds qu'elles frôlent, feuilles raccourcies, centrage};
   \node[num] at ($(e1.west)+(-0.45,0)$) {1};
   \node[num] at ($(e2.west)+(-0.45,0)$) {2};
   \node[num] at ($(e3.west)+(-0.45,0)$) {3};
-  \draw[fleche] (e1) -- (e2); \draw[fleche] (e2) -- (e3);
+  \node[num,fill=orange] at ($(e4.west)+(-0.45,0)$) {4};
+  \draw[fleche] (e1) -- (e2); \draw[fleche] (e2) -- (e3); \draw[fleche,orange] (e3) -- (e4);
 \end{tikzpicture}
 
 \vspace{0.1cm}
-\raggedright
-\scriptsize
-\begin{itemize}
-\setlength{\itemsep}{1pt}
-\item \textbf{Données, à chaque étape} : les 10\,000 graphes d'entraînement de Rome, par batchs de 4 ; à chaque batch, \textbf{un écran tiré au hasard} parmi 14 tailles (de 100$\times$100 à la 4K, paysage et portrait).
-\item Chaque étape s'arrête plus tôt si la loss sur les 531 graphes de validation ne baisse plus.
-\end{itemize}
+\scriptsize\textcolor{gris}{Données : les 10\,000 graphes d'entraînement de Rome, par batchs de 4, un écran tiré au hasard à chaque batch (14 tailles, de 100$\times$100 à la 4K) ; arrêt anticipé sur les 531 graphes de validation.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -539,7 +539,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 %---------------------------------------------------------------------
 \begin{frame}{Étape 2 · Lisibilité : angles et croisements}
 \begin{columns}[T]
-\begin{column}{0.45\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
 \textbf{Angles}\\[6pt]
 \begin{tikzpicture}[scale=0.95]
@@ -554,7 +554,17 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \scriptsize Plus petit angle de chaque nœud, comparé à $2\pi / \deg(v)$ (Purchase).\\[2pt]
 \textcolor{gris}{écarte les arêtes d'un même nœud}
 \end{column}
-\begin{column}{0.45\textwidth}
+\begin{column}{0.31\textwidth}
+\centering
+\parbox[c][1.2cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+  \draw[orange,dashed] (0,0) circle (0.65);
+  \node[nd,minimum size=8pt,fill=nuit] (h) at (0,0) {};
+  \foreach \a in {90,210,330} { \node[nd] (n\a) at (\a:0.6) {}; \draw[nuit,thick] (h) -- (n\a); }
+  \node[nd,fill=gris!50] at (0.95,0.45) {};
+\end{tikzpicture}}\\[6pt]
+\textbf{Place autour des gros nœuds} \crayon\\\scriptsize pas d'autre nœud dans un disque qui grandit avec le degré
+\end{column}
+\begin{column}{0.31\textwidth}
 \centering
 \textbf{Croisements}\\[6pt]
 \begin{tikzpicture}[scale=0.95,nd/.style={circle,fill=bleu,inner sep=1.4pt}]
@@ -571,6 +581,60 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
 \vspace{0.4cm}
 \centering\scriptsize\textcolor{gris}{En plus : les \textbf{croisements anticipés} (deux arêtes à moins de $\ell/4$ sont déjà pénalisées, pour démêler petit à petit) et les \textbf{angles de croisement} ($\cos^2$ de l'angle : croiser à angle droit se lit mieux, Huang et al. 2014).}
+\par\vspace{0.1cm}\raggedright\tiny\textcolor{gris}{\crayon{} trouvé en essayant de dessiner nous-mêmes des graphes de Rome à la main.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 2 · Lisibilité : la tête auxiliaire}
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[lab/.style={font=\scriptsize,align=center}]
+  % the two ends of an edge
+  \foreach \i/\c in {0/35,1/70,2/15,3/55,4/85,5/25} {
+    \fill[orange!\c!white,draw=orange] (0.9+0.26*\i,1.1) rectangle ++(0.26,0.26);
+  }
+  \foreach \i/\c in {0/60,1/20,2/80,3/40,4/10,5/65} {
+    \fill[orange!\c!white,draw=orange] (0.9+0.26*\i,0.3) rectangle ++(0.26,0.26);
+  }
+  \node[lab,anchor=east] at (0.8,1.23) {nœud $u$};
+  \node[lab,anchor=east] at (0.8,0.43) {nœud $v$};
+  \node[lab] at (1.68,-0.1) {64 nombres chacun (GNN)};
+  \node[carte,font=\scriptsize] (mlp) at (3.85,0.83) {petit\\réseau};
+  \draw[fleche] (2.5,1.23) -- (mlp.west);
+  \draw[fleche] (2.5,0.43) -- (mlp.west);
+
+  % predicted vs measured defects of the edge u-v
+  \foreach \y/\name/\p/\m in {1.45/croisements/0.9/1.1,0.83/nœud collé/0.5/0.35,0.21/longueur/0.7/0.75} {
+    \node[lab,anchor=east] at (7.4,\y+0.0) {\name};
+    \fill[bleu!75] (7.5,\y) rectangle ++(\p,0.17);
+    \fill[gris!45] (7.5,\y-0.19) rectangle ++(\m,0.17);
+  }
+  \draw[fleche] (mlp.east) -- (5.0,0.83);
+  \node[lab,bleu] at (7.85,2.0) {\textbf{prédit}};
+  \node[lab,gris] at (8.85,2.0) {\textbf{mesuré}};
+
+  % the drawing, where the defects are measured
+  \begin{scope}[shift={(10.3,0.2)},nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+    \node[nd,label={[lab]left:$u$}] (u) at (0,0) {}; \node[nd,label={[lab]right:$v$}] (v) at (1.6,1.1) {};
+    \draw[nuit,very thick] (u) -- (v);
+    \node[nd] (a) at (0.3,1.1) {}; \node[nd] (b) at (1.3,-0.1) {};
+    \draw[gris,thick] (a) -- (b);
+    \node[nd,fill=orange] at (1.05,0.95) {};
+    \node[lab,gris] at (0.8,-0.5) {le dessin};
+  \end{scope}
+  \draw[-{Stealth[length=2mm]},thick,gris] (10.0,0.6) -- (9.35,0.6);
+
+  \node[lab] at (6.0,-0.85) {loss : (prédit $-$ mesuré)$^2$ $\times$ 0,1, ajoutée à celle de l'étape 2};
+\end{tikzpicture}}
+
+\vspace{0.3cm}
+\raggedright
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Pour bien prédire les défauts d'une arête, le GNN doit garder dans ses nœuds \textbf{où passent leurs arêtes} : la tête l'oblige à « voir » les arêtes.
+\item Les défauts sont mesurés exactement sur le dessin du modèle (sans gradient) ; la tête ne sert qu'à l'entraînement, pas au dessin.
+\end{itemize}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -606,197 +670,42 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{column}
 \end{columns}
 
-\vspace{0.5cm}
-\small Quand on dessine un graphe à la main, on aligne les nœuds et on trace droit (van Ham et Rogowitz 2008) ; alignement et symétrie aident à le mémoriser (Marriott et al. 2012). Termes \textbf{souples}, comme HOLA (Kieffer et al. 2016) : ils n'attirent que ce qui est presque en place.
-
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Apprendre de nos dessins à la main}
-\small On dessine à la main des graphes de test dans un petit outil (grille, aimant sur le centre de l'écran et dans le prolongement des arêtes, degré de chaque nœud affiché), puis on traduit ce qu'on fait en règles pour la loss, \textbf{une règle à la fois}.
-
-\vspace{0.3cm}
-\centering
-\begin{tikzpicture}[node distance=0.55cm,etape/.style={carte,text width=2.7cm,minimum height=1.25cm}]
-  \node[etape,fill=bleuclair,draw=bleu] (d) {\textbf{1. Dessiner}\\\scriptsize un graphe à la main};
-  \node[etape,right=of d] (r) {\textbf{2. Choisir}\\\scriptsize une idée du dessin};
-  \node[etape,right=of r] (l) {\textbf{3. Une règle}\\\scriptsize un terme de la loss};
-  \node[etape,right=of l,fill=orangeclair,draw=orange] (t) {\textbf{4. Comparer}\\\scriptsize à la version validée, sur 3 graines};
-  \draw[fleche] (d) -- (r); \draw[fleche] (r) -- (l); \draw[fleche] (l) -- (t);
-  \draw[fleche] (t.south) -- ++(0,-0.45) -| node[pos=0.25,below,font=\scriptsize,gris] {si c'est mieux au-delà du bruit : nouvelle base, graphe plus complexe} (d.south);
-\end{tikzpicture}
-
-\vspace{0.55cm}
-\raggedright
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item \textbf{Comparaison honnête} : chaque version est entraînée 3 fois (graines 0, 1, 2) ; deux graines d'une même recette diffèrent déjà d'environ 0,5 croisement, c'est notre seuil de bruit.
-\item \textbf{Graphe par graphe} : on compte les graphes où la règle fait mieux, pareil ou moins bien, par taille de graphe.
-\end{itemize}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss : les règles de nos dessins}
+\vspace{0.1cm}
 \begin{columns}[T]
-\begin{column}{0.235\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
-\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+\parbox[c][1.2cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
   \node[nd] (a) at (0,0) {}; \node[nd,fill=orange] (b) at (0.75,0.1) {}; \node[nd] (c) at (1.5,0) {};
   \draw[nuit,thick] (a) -- (b) -- (c);
   \draw[-{Stealth[length=1.4mm]},orange,thick] (0.75,0.06) -- (0.75,-0.04);
 \end{tikzpicture}}\\[6pt]
-\textbf{Chaînes droites}\\\scriptsize un nœud à 2 arêtes les met dans le prolongement l'une de l'autre
+\textbf{Chaînes droites} \crayon\\\scriptsize un nœud à 2 arêtes les aligne
 \end{column}
-\begin{column}{0.235\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
-\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
-  \draw[orange,dashed] (0,0) circle (0.65);
-  \node[nd,minimum size=8pt,fill=nuit] (h) at (0,0) {};
-  \foreach \a in {90,210,330} { \node[nd] (n\a) at (\a:0.6) {}; \draw[nuit,thick] (h) -- (n\a); }
-  \node[nd,fill=gris!50] at (0.95,0.45) {};
-\end{tikzpicture}}\\[6pt]
-\textbf{Place autour des gros nœuds}\\\scriptsize pas d'autre nœud dans un disque qui grandit avec le degré
-\end{column}
-\begin{column}{0.235\textwidth}
-\centering
-\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+\parbox[c][1.2cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
   \draw[orange,dashed] (0,-0.65) -- (0,0.65);
   \node[nd,minimum size=8pt,fill=nuit] (l) at (-0.6,0) {}; \node[nd,minimum size=8pt,fill=nuit] (r) at (0.6,0) {};
-  \foreach \y in {-0.4,0.4} { \node[nd] (a\y) at (-1,\y) {}; \draw[nuit,thick] (l) -- (a\y); \node[nd] (b\y) at (1,\y) {}; \draw[nuit,thick] (r) -- (b\y); }
+  \foreach \y/\k in {-0.4/1,0.4/2} { \node[nd] (a\k) at (-1,\y) {}; \draw[nuit,thick] (l) -- (a\k); \node[nd] (b\k) at (1,\y) {}; \draw[nuit,thick] (r) -- (b\k); }
   \draw[nuit,thick] (l) -- (r);
 \end{tikzpicture}}\\[6pt]
-\textbf{Gros nœuds symétriques}\\\scriptsize un seul au centre, deux de part et d'autre d'un axe quelconque
+\textbf{Gros nœuds symétriques} \crayon\\\scriptsize un au centre, ou deux de part et d'autre d'un axe
 \end{column}
-\begin{column}{0.235\textwidth}
+\begin{column}{0.31\textwidth}
 \centering
-\parbox[c][1.5cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
+\parbox[c][1.2cm][c]{\linewidth}{\centering\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=5pt}]
   \draw[orange,dashed] (0,0) ellipse (0.95 and 0.65);
   \foreach \a in {0,60,...,300} \node[nd] (c\a) at ({0.95*cos(\a)},{0.65*sin(\a)}) {};
   \draw[nuit,thick] (c0) -- (c60) -- (c120) -- (c180) -- (c240) -- (c300) -- (c0);
   \node[nd] (m) at (0,0) {}; \draw[nuit,thick] (c60) -- (m) -- (c240);
 \end{tikzpicture}}\\[6pt]
-\textbf{Grand cycle sur l'ovale}\\\scriptsize le plus grand cycle autour, régulier, sur l'ovale de l'écran ; le reste dedans
-\end{column}
-\end{columns}
-
-\vspace{0.45cm}
-\small Chaque règle vient de nos dessins : on cherche le grand cycle qui fait le tour (la plus grande face d'un plongement planaire, ou le plus grand cycle trouvé sinon) et on y range les petites structures. Chaque règle pèse \textbf{50\,\%} de la structure (5 fois le dosage des autres termes).
-
-\scriptsize\textcolor{gris}{Essayés puis retirés : feuilles courtes par la loss (mieux en post-traitement), aire des faces, formes globales et par cluster, arêtes courbes (arcs, coudes).}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss finale : trois étapes, trois dosages}
-\centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[node distance=0.5cm,etape/.style={carte,text width=4.2cm,minimum height=3.6cm,align=left}]
-  \node[etape,fill=bleuclair,draw=bleu] (p1) {\textbf{1. Entraînement}\\[2pt]
-    \scriptsize 30 epochs, lr $2\cdot10^{-4}$\\[4pt]
-    \footnotesize\textbf{Longueur idéale, espacement, place utilisée, multi-niveaux}\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : la structure d'abord. Tout mélanger dès le départ échoue (60 croisements).}};
-  \node[etape,right=of p1] (p2) {\textbf{2. Fine-tuning}\\[2pt]
-    \scriptsize 8 epochs, lr $10^{-4}$, puis 4 à imiter ses dessins affinés\\[4pt]
-    \footnotesize\textbf{+ chevauchements, angles, formes} (10\,\%), \textbf{croisements, règles de nos dessins} (50\,\%), \textbf{tête auxiliaire}\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
-  \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Après le modèle}\\[2pt]
-    \scriptsize par dessin, sans apprentissage\\[4pt]
-    \footnotesize\textbf{Arêtes décollées des nœuds qu'elles frôlent}, puis feuilles raccourcies\\[4pt]
-    \scriptsize\textcolor{gris}{Pourquoi : retirer les derniers défauts, sans réentraîner.}};
-  \draw[fleche] (p1) -- (p2); \draw[fleche] (p2) -- (p3);
-\end{tikzpicture}}
-
-\vspace{0.3cm}
-\begin{minipage}{0.94\textwidth}
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item \textbf{Aucune distance de graphe} : toute la loss est calculée sur le dessin, en pixels, pour la taille d'écran tirée.
-\item \textbf{Une taille d'écran au hasard par batch}, à toutes les étapes ; le dessin est ensuite centré dans l'image.
-\end{itemize}
-\end{minipage}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{La loss finale : les coefficients}
-\centering
-\scriptsize
-\setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{0.68}
-\begin{tabular}{@{}lccc@{}}
-\toprule
-\textbf{Terme} & \textbf{1. Entraînement} & \textbf{2. Fine-tuning} & \textbf{Poids équilibré} \\
-\midrule
-Longueur idéale, espacement, place utilisée & 1 & 1 & -- \\
-Multi-niveaux & 1 & 1 & -- \\
-Nœuds superposés & 0 & 0,00240 & 0,0240 \\
-Arêtes superposées & 0 & 0,000831 & 0,00831 \\
-Angles entre arêtes & 0 & 0,154 & 1,54 \\
-Croisements & 0 & 0,000535 & 0,00107 \\
-Croisements anticipés & 0 & 0,00262 & 0,00523 \\
-Angles de croisement & 0 & 0,00776 & 0,0776 \\
-Arête sur un nœud & 0 & 0,00473 & 0,00945 \\
-Alignement & 0 & 0,0784 & 0,784 \\
-Diagonales à 45° & 0 & 0,147 & 1,47 \\
-Symétrie & 0 & 0,477 & 4,77 \\
-\midrule
-Chaînes droites & 0 & 1,06 & 2,13 \\
-Place autour des gros nœuds & 0 & 0,477 & 0,954 \\
-Gros nœuds symétriques & 0 & 0,270 & 0,541 \\
-Grand cycle sur l'ovale & 0 & 0,399 & 0,798 \\
-\midrule
-Écart nœud-arête & 0 & 0 (professeur de la distillation : 0,047) & 0,0943 \\
-Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.05cm}
-{\scriptsize \textbf{Poids équilibré} : le terme pèse autant que la loss de l'étape 1 sur ses dessins (DeepGD). \textbf{Coefficient} : 10\,\% du poids équilibré, 50\,\% pour les croisements et nos règles ; seules les unités changent.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Croisements, feuilles et arêtes sur les nœuds}
-\begin{columns}[T]
-\begin{column}{0.5\textwidth}
-\textbf{Suppression des croisements} \scriptsize(professeur de la distillation)
-
-\vspace{4pt}
-\centering
-\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
-  \node[nd] (a) at (0,0) {}; \node[nd] (b) at (1.6,1.1) {};
-  \node[nd] (c) at (0,1.1) {}; \node[nd,fill=orange] (d) at (1.6,0) {};
-  \draw[nuit,thick] (a) -- (b); \draw[nuit,thick] (c) -- (d);
-  \node[nd,fill=orange!40] (d2) at (0.55,1.75) {};
-  \draw[orange,thick,dashed] (c) -- (d2);
-  \draw[-{Stealth[length=2mm]},orange,thick,bend right=30] (d) to (d2);
-\end{tikzpicture}
-
-\raggedright
-\scriptsize Chaque nœud d'une arête qui croise essaie 48 places et prend celle où ses arêtes croisent le moins (Radermacher et al.\ 2019). Avec 5 pas d'Adam sur les défauts locaux, c'est le dessin que le modèle apprend à imiter.
-\end{column}
-\begin{column}{0.46\textwidth}
-\textbf{Feuilles raccourcies}
-
-\vspace{4pt}
-\centering
-\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=6pt}]
-  \node[nd,fill=nuit,minimum size=8pt] (h) at (0,0) {};
-  \node[nd,fill=gris!40] (f) at (1.8,0.6) {};
-  \node[nd,fill=orange] (g) at (0.66,0.22) {};
-  \draw[gris!60,thick,dashed] (g) -- (f); \draw[nuit,thick] (h) -- (g);
-  \draw[nuit,thick] (h) -- (-0.8,0.8); \draw[nuit,thick] (h) -- (-0.7,-0.7);
-\end{tikzpicture}
-
-\vspace{6pt}
-\raggedright
-\scriptsize À la fin, chaque feuille (un nœud à une arête) glisse vers son voisin sur la même droite, jusqu'à 35\,\% de la longueur idéale, comme dans nos dessins. La nouvelle arête est un morceau de l'ancienne : \textbf{aucun croisement en plus}, par construction.
+\textbf{Grand cycle sur l'ovale} \crayon\\\scriptsize le plus grand cycle sur l'ovale de l'écran, le reste dedans
 \end{column}
 \end{columns}
 
 \vspace{0.1cm}
-\begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{Arêtes décollées des nœuds} : le modèle place ses nœuds à quelques pixels près, et une arête frôle un nœud environ 4 fois par graphe. Chaque nœud frôlé est poussé perpendiculairement, juste assez, sans croisement en plus : \textbf{arêtes sur les nœuds $\div 10$, en 6 ms}.};
-\end{tikzpicture}
+\centering\tiny\textcolor{gris}{Termes \textbf{souples}, comme HOLA (Kieffer et al. 2016) : ils n'attirent que ce qui est presque en place.}
+\par\vspace{0.1cm}\raggedright\tiny\textcolor{gris}{\crayon{} trouvé en essayant de dessiner nous-mêmes des graphes de Rome à la main.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -1087,7 +996,6 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \begin{frame}{To-do list}
 \newcommand{\afaire}{\item[\textcolor{bleu}{\faSquare[regular]}]}
 \newcommand{\encours}{\item[\textcolor{orange}{\faMinusSquare[regular]}]}
-\newcommand{\rejete}[1]{\item[\textcolor{rouge}{\faWindowClose[regular]}] \textcolor{gris}{\sout{#1}}}
 \scriptsize
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
