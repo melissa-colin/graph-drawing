@@ -208,7 +208,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Soft-argmax : une sortie dans l'espace des pixels}
+\begin{frame}{Soft-argmax séparable : une sortie dans l'espace des pixels}
 \centering
 \begin{tikzpicture}
   % ---------------- gauche : origine, estimation de pose humaine
@@ -240,42 +240,27 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
       }
     }
     \draw[step=1,trait] (0,0) grid (8,8);
+    % ce qu'on prédit vraiment : un total par colonne (dessous) et par ligne (à gauche)
+    \foreach \i in {0,...,7} {
+      \pgfmathsetmacro{\h}{1.3*exp(-((\i+0.5-4.95)^2)/2.6)}
+      \fill[bleu!80] (\i+0.2,-0.3) rectangle ++(0.6,-\h);
+      \pgfmathsetmacro{\w}{1.3*exp(-((\i+0.5-3.85)^2)/2.6)}
+      \fill[bleu!80] (-0.3,\i+0.2) rectangle ++(-\w,0.6);
+    }
     % position moyenne (continue, entre deux cases)
     \fill[orange] (4.95,3.85) circle (0.28);
     \draw[orange,thick] (4.95,3.85) circle (0.5);
   \end{scope}
   \draw[-{Stealth[length=2mm]},thick,orange] (7.2,1.55) -- (8.25,1.55) node[right,font=\scriptsize,nuit,align=left] {position $(x, y)$\\continue,\\entre deux pixels};
-  \node[font=\scriptsize,gris,align=center] at (6.55,-0.4) {probabilité par pixel\\(softmax)};
+  \node[font=\scriptsize,align=center] at (6.55,-1.05) {on ne prédit que \textbf{500 + 500} valeurs\\(colonnes + lignes), pas \textbf{500 $\times$ 500}};
 
   % ---------------- formule
-  \node[font=\small] at (4.55,-1.35) {$\displaystyle (x, y) \;=\; \sum_{\text{pixels } p} \mathrm{softmax}(s)_p \cdot \mathrm{coord}(p)$};
-  \node[font=\scriptsize,gris] at (4.55,-1.95) {moyenne pondérée : différentiable, contrairement à argmax};
-  \node[font=\tiny,gris] at (4.55,-2.35) {Integral Pose Regression (Sun et al., 2018) \quad·\quad DSNT (Nibali et al., 2018)};
+  \node[font=\small] at (4.55,-1.85) {$\displaystyle x \;=\; \sum_{\text{colonnes } k} \mathrm{softmax}(s)_k \cdot x_k$ \quad (pareil pour $y$ avec les lignes)};
+  \node[font=\scriptsize,gris] at (4.55,-2.4) {moyenne pondérée : différentiable, contrairement à argmax};
+  \node[font=\tiny,gris] at (4.55,-2.75) {Integral Pose Regression (Sun et al., 2018) \quad·\quad DSNT (Nibali et al., 2018)};
 \end{tikzpicture}
 \end{frame}
 
-%---------------------------------------------------------------------
-\begin{frame}{Une tête soft-argmax séparable}
-\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
-
-\vspace{0.3cm}
-\centering
-\footnotesize
-\begin{tabular}{@{}lcc@{}}
-\toprule
- & \textbf{Tête complète} & \textbf{Tête séparable} \\
-\midrule
-Scores par nœud & 250\,000 & \textbf{1\,000} \\
-Paramètres du modèle & 17\,M & \textbf{841\,k} \\
-Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
-Temps par graphe & 18 ms & \textbf{11 ms} \\
-Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.3cm}
-\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable).}
-\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Une sortie pour n'importe quelle taille d'écran}
@@ -1162,4 +1147,29 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 
 
 %---------------------------------------------------------------------
+\appendix
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe : pourquoi une tête séparable}
+\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & \textbf{Tête complète} & \textbf{Tête séparable} \\
+\midrule
+Scores par nœud & 250\,000 & \textbf{1\,000} \\
+Paramètres du modèle & 17\,M & \textbf{841\,k} \\
+Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
+Temps par graphe & 18 ms & \textbf{11 ms} \\
+Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable).}
+\end{frame}
+
 \end{document}
