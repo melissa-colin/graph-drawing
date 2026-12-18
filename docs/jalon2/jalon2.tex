@@ -684,7 +684,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
     \footnotesize\textbf{Longueur idéale, espacement, place utilisée, multi-niveaux}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la structure d'abord. Tout mélanger dès le départ échoue (60 croisements).}};
   \node[etape,right=of p1] (p2) {\textbf{2. Fine-tuning}\\[2pt]
-    \scriptsize 8 epochs, lr $10^{-4}$\\[4pt]
+    \scriptsize 8 epochs, lr $10^{-4}$, puis 4 à imiter ses dessins affinés\\[4pt]
     \footnotesize\textbf{+ chevauchements, angles, formes} (10\,\%), \textbf{croisements, règles de nos dessins} (50\,\%), \textbf{tête auxiliaire}\\[4pt]
     \scriptsize\textcolor{gris}{Pourquoi : la lisibilité, sans casser la structure.}};
   \node[etape,right=of p2,fill=orangeclair,draw=orange,dashed] (p3) {\textbf{3. Affinage} \scriptsize(optionnel)\\[2pt]
@@ -813,18 +813,18 @@ Tête auxiliaire (perte) & 0 & 0,1 (entraînement) & -- \\
  & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
 \midrule
 Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-Notre modèle & 0,099 & 22,9 & \textbf{0\,\%} && 839\,k & 38 ms & 2 Mo \\
-Notre modèle + affinage & 0,115 & \textbf{20,4} & \textbf{0\,\%} && 839\,k & 155 ms & 2 Mo \\
+Notre modèle & 0,104 & 20,8 & \textbf{0\,\%} && 839\,k & 43 ms & 2 Mo \\
+Notre modèle + affinage & 0,117 & \textbf{18,7} & \textbf{0\,\%} && 839\,k & 158 ms & 2 Mo \\
 \midrule
 Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & \textbf{19 ms} & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & \textbf{19 ms} & 6 Mo \\
-CoRe-GD & \textbf{0,059} & 28,9 & \textbf{0\,\%} && 930\,k & 46 ms & 2 Mo \\
+DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & 20 ms & 6 Mo \\
+CoRe-GD & \textbf{0,059} & 29,0 & \textbf{0\,\%} && 930\,k & 50 ms & 2 Mo \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.1cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{29\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage a été rendu 5,5 fois plus rapide ; s'en passer reste à faire.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, et avec les règles de nos dessins puis la suppression des croisements : \textbf{35\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. L'affinage a été rendu 5,5 fois plus rapide ; s'en passer reste à faire.};
 \end{tikzpicture}
 
 \vspace{0.1cm}
@@ -845,12 +845,12 @@ CoRe-GD & \textbf{0,059} & 28,9 & \textbf{0\,\%} && 930\,k & 46 ms & 2 Mo \\
  & \textbf{d'arêtes} $\downarrow$ & \textbf{préservé} $\uparrow$ & \textbf{croisement} $\downarrow$ & \textbf{d'aspect} $\uparrow$ & \textbf{angulaire} $\uparrow$ & \textbf{des sommets} $\uparrow$ \\
 \midrule
 Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
-Notre modèle & 0,311 & 0,471 & 0,524 & 0,837 & 0,180 & \textbf{0,071} \\
-Notre modèle + affinage & 0,456 & \textbf{0,479} & \textbf{0,459} & \textbf{0,839} & \textbf{0,271} & 0,053 \\
+Notre modèle & 0,326 & 0,466 & 0,505 & 0,844 & 0,182 & \textbf{0,066} \\
+Notre modèle + affinage & 0,453 & \textbf{0,473} & \textbf{0,443} & \textbf{0,845} & \textbf{0,279} & 0,053 \\
 \midrule
 Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
 DeepGD & 0,190 & 0,427 & 0,610 & 0,739 & 0,157 & 0,039 \\
-CoRe-GD & \textbf{0,163} & 0,427 & 0,558 & 0,745 & 0,216 & 0,052 \\
+CoRe-GD & \textbf{0,163} & 0,427 & 0,558 & 0,745 & 0,217 & 0,052 \\
 \bottomrule
 \end{tabular}}
 
@@ -1012,6 +1012,36 @@ B. défauts en entrée & 24,3 & 23,0 \\
   \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{L'information seule ne sert à rien} : il faut aussi récompenser son usage. Avec les termes de croisement $\times 5$, A gagne 1 croisement (ses 3 graines battent les 3 de la base) ; c'est notre nouvelle base. B est plus instable et plus lent : rejeté. Les arêtes sur les nœuds, elles, ne bougent pas : c'est l'affinage qui les enlève.};
 \end{tikzpicture}
 \end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Apprendre l'affinage : la distillation}
+\small Pendant 4 epochs de plus, à chaque pas, le modèle voit son propre dessin passé par l'affinage, et apprend à le produire directement (distance au dessin affiné, en longueurs idéales, dans la loss).
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+3 graines, $500\times500$ & croisements & arête sur nœud & temps / graphe (CPU) \\
+\midrule
+Modèle seul & 22,7 & 29\,px & 22 ms \\
+\textbf{Modèle distillé seul} & \textbf{20,6} & 30\,px & 21 ms \\
+\midrule
+Modèle + affinage & 19,9 & 0,9\,px & 80 ms \\
+\textbf{Modèle distillé + affinage} & \textbf{18,3} & 0,8\,px & 80 ms \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\raggedright
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Le modèle apprend les \textbf{trois quarts du gain} de l'affinage en croisements ; ses 3 graines battent toutes celles d'avant.
+\item Il n'apprend pas à décoller les arêtes des nœuds : elles les frôlent de 2 à 4\,px, une précision que le modèle n'atteint pas. L'affinage reste donc utile.
+\end{itemize}
+\end{frame}
+
 
 %---------------------------------------------------------------------
 \begin{frame}{Essais : ce qu'on a essayé et abandonné}
