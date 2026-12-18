@@ -117,15 +117,17 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 %---------------------------------------------------------------------
 \begin{frame}{Le prétraitement, sur un exemple}
 \centering
-\includegraphics[width=\textwidth]{pretraitement.png}
+\includegraphics[width=0.84\textwidth]{pretraitement.png}
 
 \vspace{0.05cm}
 \begin{minipage}{0.92\textwidth}
-\small
+\footnotesize
 \begin{itemize}
-\setlength{\itemsep}{2pt}
-\item \textbf{Degré} et \textbf{vecteurs propres du Laplacien} : la structure du graphe, autour du nœud et à grande échelle ; une première idée de « qui est loin de qui ».
+\setlength{\itemsep}{1pt}
+\item \textbf{Degré} et \textbf{vecteurs propres du Laplacien} : la structure du graphe, autour du nœud et à grande échelle ; une première idée de « qui est loin de qui ». Le \textbf{1} : une constante.
 \item \textbf{Bruit} : sépare les nœuds symétriques, que le reste ne distingue pas.
+\item \textbf{Écran} : largeur et hauteur en milliers de pixels, ajoutées par le modèle.
+\item \textbf{À l'entraînement} : nouveau bruit à chaque pas (comme CoRe-GD), signe des vecteurs propres au hasard ($v$ ou $-v$).
 \item \textbf{Distances dans le graphe} : ni au modèle ni à la loss ; seulement pour l'évaluation (stress du benchmark).
 \end{itemize}
 \end{minipage}
