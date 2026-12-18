@@ -56,19 +56,6 @@ def stress(layout, graph):
     return ((e - d_px) ** 2 / d_px ** 2).sum() / num_graphs
 
 
-def scaled_stress(layout, graph):
-    """Stress at the best scale (scale-normalized stress, Ahmed et al. 2026, what CoRe-GD trains on):
-    sum of (s |p_u - p_v| - d_uv)^2 / d_uv^2 with the scale s that minimizes it (closed form). Shape only."""
-    pos = layout.positions
-    node_graph_index, num_graphs = node_graph(graph, pos.device)
-    i, j = graph.dist_index.to(pos.device)
-    d = graph.dist_value.to(device=pos.device, dtype=pos.dtype)
-    pair_graph, w = node_graph_index[i], d ** -2
-    e = (pos[i] - pos[j]).norm(dim=1)
-    s = per_graph(w * e * d, pair_graph, num_graphs, "sum") / per_graph(w * e * e, pair_graph, num_graphs, "sum").clamp_min(1e-12)
-    return (w * (s[pair_graph] * e - d) ** 2).sum() / num_graphs
-
-
 # ---------------------------------------------------------------------------------------------- overlaps
 
 def node_coverage(X, Y, c, r):
@@ -201,11 +188,10 @@ def _point_segment_distance(p, a, b):
     return (p - (a + t[:, None] * ab)).norm(dim=-1)
 
 
-def edge_node_overlaps(layout, graph, clearance=0.0):
-    """Area (pixels) where an edge covers a node it does not touch (it looks connected to it).
-    clearance: wanted empty space around the nodes, in pixels (the nodes are grown by that much)."""
+def edge_node_overlaps(layout, graph):
+    """Area (pixels) where an edge covers a node it does not touch (it looks connected to it)."""
     pos = layout.positions
-    r = graph.node_size.to(device=pos.device, dtype=pos.dtype) + clearance
+    r = graph.node_size.to(device=pos.device, dtype=pos.dtype)
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     seg_a, seg_b, start, end = segments(layout, graph)
     edge_graph = node_graph_index[start]
@@ -704,7 +690,7 @@ def node_edge_gap(layout, graph):
     return (torch.relu(1 - d / m[s_]) ** 2).sum() / num_graphs
 
 
-METRICS = {"stress": stress, "scaled_stress": scaled_stress, "node_overlaps": node_overlaps,
+METRICS = {"stress": stress, "node_overlaps": node_overlaps,
            "edge_overlaps": edge_overlaps, "edge_angles": edge_angles, "edge_crossings": edge_crossings,
            "edge_node_overlaps": edge_node_overlaps, "edge_lengths": edge_lengths, "node_spacing": node_spacing,
            "space_usage": space_usage, "crossing_angles": crossing_angles, "multilevel": multilevel,

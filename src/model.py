@@ -134,9 +134,8 @@ class LayoutModel(nn.Module):
         self.convs = nn.ModuleList([copy.deepcopy(conv) for _ in range(convs_per_iteration)])  # reused every round
         self.conv_alt = copy.deepcopy(conv)  # on the kNN edges
         self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
-        # an edge-aware model: an auxiliary head predicts the defects of each edge of the drawing (edge_defects) from
-        # the states of its two nodes, so that they encode the edges. Alone it changes nothing; with the crossing
-        # terms rewarded 5 times more (train.CROSSINGS), 1 crossing less per Rome test graph without refinement
+        # an auxiliary head predicts the defects of each edge (edge_defects) from the states of its two nodes, so
+        # that they encode the edges
         self.aux_head = nn.Sequential(nn.Linear(3 * hidden, wide), nn.ReLU(), nn.Linear(wide, 3)) if aux_head else None
         self.aux_prediction = None
 

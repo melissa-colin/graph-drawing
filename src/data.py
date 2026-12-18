@@ -139,22 +139,22 @@ def split_dataset(data_dir):
     return connected[:10000], connected[11000:12000], connected[10000:11000]
 
 
-def redraw_noise(graph, generator=None):
+def redraw_noise(graph):
     """Augmentation (CoRe-GD): new noise in column 0 of x, to tell symmetric nodes apart."""
     graph = copy.copy(graph)  # shallow: only x is copied
     graph.x = graph.x.clone()
-    graph.x[:, 0] = torch.rand(graph.num_nodes, generator=generator).to(graph.x.device)
+    graph.x[:, 0] = torch.rand(graph.num_nodes).to(graph.x.device)
     return graph
 
 
-def flip_pe_signs(graph, generator=None):
+def flip_pe_signs(graph):
     """Augmentation: random sign for each Laplacian eigenvector (v and -v are both valid), one draw per graph."""
     pe_dim = int(torch.as_tensor(graph.pe_dim).flatten()[0])
     if pe_dim == 0:
         return graph
     batch = getattr(graph, "batch", None)
     num_graphs = 1 if batch is None else graph.num_graphs
-    signs = (torch.randint(0, 2, (num_graphs, pe_dim), generator=generator).float() * 2 - 1).to(graph.x.device)
+    signs = (torch.randint(0, 2, (num_graphs, pe_dim)).float() * 2 - 1).to(graph.x.device)
     graph = copy.copy(graph)
     graph.x = graph.x.clone()
     graph.x[:, -pe_dim:] *= signs[0] if batch is None else signs[batch.to(graph.x.device)]

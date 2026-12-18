@@ -133,8 +133,7 @@ def main(out_path, weights, epochs, lr, patience, init_path=None, batch_size=4, 
     else:  # the model of the previous phase (phase 2 adds the auxiliary head)
         checkpoint = torch.load(init_path, map_location="cpu")
         model = LayoutModel(**{**checkpoint["config"], "aux_head": True})
-        missing, unexpected = model.load_state_dict(checkpoint["state_dict"], strict=False)
-        assert not unexpected and all(k.startswith("aux_head.") for k in missing), (missing, unexpected)
+        model.load_state_dict(checkpoint["state_dict"], strict=False)  # the new head starts from scratch
         model = model.to(device).train()
     train(model, train_graphs, val_graphs, weights, epochs, lr, batch_size, patience, distill)
     out_path.parent.mkdir(parents=True, exist_ok=True)

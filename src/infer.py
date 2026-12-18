@@ -17,27 +17,14 @@ STEPS = 5    # Adam steps of the refinement, after the crossing removal
 # the refinement only uses the terms of the loss that fix local defects: the others (structure, shapes) barely move
 # in a few steps, and cost most of the time of a step (3.6 instead of 14.6 ms on a CPU)
 LOCAL_TERMS = ("node_overlaps", "edge_node_overlaps", "node_edge_gap", "edge_crossings", "near_crossings")
-# nodes kept away from the edges that do not touch them (metrics.node_edge_gap), in the refinement only: 5 times its
-# balanced weight. In training it cost a crossing per graph; in the refinement it costs none
+# nodes kept away from the edges that do not touch them (metrics.node_edge_gap), in the refinement only
+# (in training it cost a crossing per graph): 5 times its balanced weight
 NODE_EDGE_GAP = 0.047
-# The order and the number of steps were measured on the edge-aware model (3 seeds, 1000 Rome test graphs, 500x500):
-# the model alone 22.7 crossings and 29 px of edges over nodes, 23 ms per graph on a CPU; crossing removal then 5 local
-# steps 19.9 crossings and 0.9 px, 80 ms; the former refinement (25 steps of the whole loss with crossing removal every
-# 8 steps) 19.7 crossings and 0.7 px, 439 ms.
 
 
 def load_model(path):
     checkpoint = torch.load(path, map_location="cpu")
-    config = dict(checkpoint["config"])
-    if config.pop("head", "separable") != "separable":  # saved before 15/11/2026
-        raise ValueError(f"{path}: old model with the full soft-argmax head, no longer supported")
-    config.pop("dropout", None)
-    if config.pop("waypoints", 0) or config.pop("curves", None):  # saved before 14/12/2026, or during the curve trials
-        raise ValueError(f"{path}: old model with curved edges, no longer supported")
-    if config.get("edge_aware", None) not in (None, "aux"):  # trials of 16/12/2026
-        raise ValueError(f"{path}: edge-aware model {config['edge_aware']!r}, not kept")
-    config["aux_head"] = config.pop("edge_aware", None) == "aux" or config.get("aux_head", False)
-    model = LayoutModel(**config)
+    model = LayoutModel(**checkpoint["config"])
     model.load_state_dict(checkpoint["state_dict"])
     model.loss_weights = checkpoint["loss_weights"]  # the refinement uses the loss of the end of training
     return model.eval()
