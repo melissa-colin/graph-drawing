@@ -688,27 +688,30 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Résultats : toutes les mesures}
+\begin{frame}{Résultats : toutes les mesures, sur 6 écrans}
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{0.85}
+\newcommand{\att}{\textcolor{red}{[\,\dots\,]}}
 \begin{tabular}{@{}l c c c c c@{}}
 \toprule
  & \textbf{Aléatoire} & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
 \midrule
-\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Nos mesures}}} \\
-Croisements d'arêtes $\downarrow$ & 630,9 & \textbf{20,5} & 30,0 & 30,1 & 29,1 \\
-Nœuds superposés $\downarrow$ & 0,08\,\% & \textbf{0\,\%} & \textbf{0\,\%} & 0,02\,\% & \textbf{0\,\%} \\
-Stress normalisé $\downarrow$ & 0,420 & 0,109 & 0,062 & 0,060 & \textbf{0,059} \\
+\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
+Croisements d'arêtes $\downarrow$ & \att & \att & \att & \att & \att \\
+Nœuds superposés $\downarrow$ & \att & \att & \att & \att & \att \\
+Arêtes sur un nœud $\downarrow$ & \att & \att & \att & \att & \att \\
+Écran utilisé $\uparrow$ & \att & \att & \att & \att & \att \\
+Stress normalisé $\downarrow$ & \att & \att & \att & \att & \att \\
 \midrule
 \multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
-Longueurs d'arêtes $\downarrow$ & 0,467 & 0,412 & 0,168 & 0,190 & \textbf{0,163} \\
-Voisinage préservé $\uparrow$ & 0,047 & \textbf{0,476} & 0,414 & 0,427 & 0,427 \\
-Angle de croisement $\downarrow$ & 0,942 & \textbf{0,476} & 0,581 & 0,610 & 0,557 \\
-Rapport d'aspect $\uparrow$ & 0,875 & \textbf{0,851} & 0,736 & 0,739 & 0,745 \\
-Résolution angulaire $\uparrow$ & 0,015 & \textbf{0,242} & 0,212 & 0,157 & 0,216 \\
-Résolution des sommets $\uparrow$ & 0,017 & \textbf{0,055} & 0,051 & 0,039 & 0,052 \\
+Longueurs d'arêtes $\downarrow$ & \att & \att & \att & \att & \att \\
+Voisinage préservé $\uparrow$ & \att & \att & \att & \att & \att \\
+Angle de croisement $\downarrow$ & \att & \att & \att & \att & \att \\
+Rapport d'aspect $\uparrow$ & \att & \att & \att & \att & \att \\
+Résolution angulaire $\uparrow$ & \att & \att & \att & \att & \att \\
+Résolution des sommets $\uparrow$ & \att & \att & \att & \att & \att \\
 \midrule
 \multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
 Temps par graphe & 0,1 ms & 48 ms & 20 ms & \textbf{19 ms} & 45 ms \\
@@ -717,8 +720,8 @@ Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
 \end{tabular}
 
 \vspace{0.1cm}
-\begin{minipage}{0.86\textwidth}
-\tiny\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements. En gras : le meilleur hors aléatoire. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; mesures de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD. Temps d'un graphe à la fois, prétraitement compris, RTX 6000 Ada.}
+\begin{minipage}{0.8\textwidth}
+\tiny\textcolor{gris}{1\,000 graphes de test de Rome, moyenne sur 6 écrans : $500\times500$, $800\times600$, $1280\times720$, $1920\times1080$, téléphone $390\times844$, portrait $1080\times1920$. Notre modèle dessine pour chaque écran (moyenne de 3 entraînements) ; les autres méthodes sont mises à l'échelle de l'écran sans déformation. \textcolor{red}{[\,\dots\,]} : calcul en cours. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; (GD)$^2$ : Ahmed et al., 2020. Temps d'un graphe à la fois ($500\times500$), prétraitement compris, RTX 6000 Ada.}
 \end{minipage}
 \end{frame}
 
