@@ -586,18 +586,13 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
 %---------------------------------------------------------------------
 \begin{frame}{Étape 2 · Lisibilité : la tête auxiliaire}
-\centering
-\begin{tikzpicture}[node distance=0.5cm]
-  \node[carte] (n) {\textbf{nœuds $u$ et $v$}\\\scriptsize les deux bouts d'une arête};
-  \node[carte,right=of n] (r) {\textbf{petit réseau}};
-  \node[carte,right=of r,draw=bleu,fill=bleuclair] (p) {\textbf{défauts prédits}\\\scriptsize croisements, nœud collé, longueur};
-  \node[carte,below=0.9cm of p] (m) {\textbf{défauts mesurés}\\\scriptsize sur le dessin};
-  \draw[fleche] (n) -- (r); \draw[fleche] (r) -- (p);
-  \draw[orange,thick,<->] (p) -- node[right,font=\small,text=nuit] {loss = écart$^2$} (m);
-\end{tikzpicture}
-
-\vspace{0.6cm}
-\small Pour bien prédire, le GNN doit savoir \textbf{où passent les arêtes}. Elle ne sert qu'à l'entraînement.
+\begin{itemize}
+\setlength{\itemsep}{10pt}
+\item Une petite tête en plus, sur chaque arête : à partir des états de ses deux nœuds, elle \textbf{prédit les défauts de l'arête} (croisements, nœud collé, longueur).
+\item Ces défauts sont mesurés exactement sur le dessin du modèle ; la loss ajoute l'écart au carré ($\times 0{,}1$).
+\item Pour bien prédire, le GNN doit savoir \textbf{où passent les arêtes}.
+\item Elle ne sert qu'à l'entraînement, pas au dessin.
+\end{itemize}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -675,282 +670,51 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \section{Résultats}
 
 %---------------------------------------------------------------------
-\begin{frame}{Résultats : les dessins, rendus en pixels}
+\begin{frame}{Résultats : nos dessins sur plusieurs écrans}
 \centering
-\includegraphics[height=0.74\textheight]{resultats.png}
+\includegraphics[height=0.78\textheight]{dessins_ecrans.png}
 
 \vspace{2pt}
-{\scriptsize\textcolor{gris}{Toutes les méthodes rendues par notre rasteriseur en $500 \times 500$ px (nœuds de 4 px, arêtes de 1 px), sur des graphes jamais vus.}}
+{\scriptsize\textcolor{gris}{Notre modèle, deux graphes de test jamais vus (30 et 50 nœuds), le même modèle pour les trois écrans.}}
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Résultats : qualité et coût}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l ccc c ccc@{}}
-\toprule
- & \multicolumn{3}{c}{\textbf{Qualité}} && \multicolumn{3}{c}{\textbf{Coût}} \\
-\cmidrule{2-4}\cmidrule{6-8}
- & \textbf{Stress} & \textbf{Croisements} & \textbf{Nœuds} && \textbf{Paramètres} & \textbf{Temps} & \textbf{Mémoire} \\
- & \textbf{normalisé} $\downarrow$ & \textbf{d'arêtes} $\downarrow$ & \textbf{superposés} $\downarrow$ && & \textbf{par graphe} & \textbf{GPU} \\
-\midrule
-Aléatoire & 0,420 & 630,9 & 0,08\,\% && -- & 0,1 ms & -- \\
-\textbf{Notre modèle} & 0,109 & \textbf{20,5} & \textbf{0\,\%} && 839\,k & 48 ms & 2 Mo \\
-\midrule
-Kamada-Kawai & 0,062 & 30,0 & \textbf{0\,\%} && -- & 20 ms & -- \\
-DeepGD & 0,060 & 30,1 & 0,02\,\% && 42\,k & \textbf{19 ms} & 6 Mo \\
-CoRe-GD & \textbf{0,059} & 29,1 & \textbf{0\,\%} && 930\,k & 45 ms & 2 Mo \\
-\bottomrule
-\end{tabular}}
-
-\vspace{0.1cm}
-\begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left,inner sep=4pt] {\footnotesize\textbf{Sans stress dans la loss}, avec les règles de nos dessins et un modèle qui a appris à supprimer ses croisements : \textbf{30\,\% de croisements en moins} que CoRe-GD. Notre stress est plus haut : on ne l'optimise pas. Et sans affinage.};
-\end{tikzpicture}
-
-\vspace{0.1cm}
-\begin{minipage}{0.96\textwidth}
-\scriptsize\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements (graines 0, 1, 2). Stress : \emph{scale-normalized stress} (Ahmed et al., 2026). Temps d'un graphe à la fois, prétraitement compris, RTX 6000 Ada.}
-\end{minipage}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Résultats : les mesures de la littérature}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lcccccc@{}}
-\toprule
- & \textbf{Longueurs} & \textbf{Voisinage} & \textbf{Angle de} & \textbf{Rapport} & \textbf{Résolution} & \textbf{Résolution} \\
- & \textbf{d'arêtes} $\downarrow$ & \textbf{préservé} $\uparrow$ & \textbf{croisement} $\downarrow$ & \textbf{d'aspect} $\uparrow$ & \textbf{angulaire} $\uparrow$ & \textbf{des sommets} $\uparrow$ \\
-\midrule
-Aléatoire & 0,467 & 0,047 & 0,942 & 0,875 & 0,015 & 0,017 \\
-\textbf{Notre modèle} & 0,412 & \textbf{0,476} & \textbf{0,476} & \textbf{0,851} & \textbf{0,242} & \textbf{0,055} \\
-\midrule
-Kamada-Kawai & 0,168 & 0,414 & 0,581 & 0,736 & 0,212 & 0,051 \\
-DeepGD & 0,190 & 0,427 & 0,610 & 0,739 & 0,157 & 0,039 \\
-CoRe-GD & \textbf{0,163} & 0,427 & 0,557 & 0,745 & 0,216 & 0,052 \\
-\bottomrule
-\end{tabular}}
-
-\vspace{0.15cm}
-\begin{minipage}{0.94\textwidth}
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item Mesures de qualité de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD (Wang et al., 2021, 2023). Elles ignorent la taille du dessin : comparaison équitable.
-\item \textbf{Meilleurs sur 5 des 6} : voisinage préservé, angle de croisement, rapport d'aspect (le dessin remplit l'écran), résolution angulaire, résolution des sommets.
-\item \textbf{Moins bons} sur l'uniformité des longueurs d'arêtes : voulu en partie, nos feuilles sont courtes et nos chaînes droites.
-\end{itemize}
-\end{minipage}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Résultats : nos règles, étape par étape}
-\begin{columns}[c]
-\begin{column}{0.47\textwidth}
-\scriptsize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}l c@{}}
-\toprule
-Croisements, 3 graines, $500^2$ & \\
-\midrule
-Avant nos règles & 24,4 \\
-+ règles de nos dessins & 23,5 \\
-+ tête auxiliaire, croisements $\times 5$ & 22,7 \\
-+ distillation & 20,6 \\
-\textbf{+ décollage, feuilles (modèle final)} & \textbf{20,5} \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.15cm}
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\item 3 entraînements par version : deux graines diffèrent de 0,5 (le bruit). Les 3 graines du cycle sur l'ovale battent les 3 de la base.
-\item \textbf{Écart nœud-arête} dans la loss : +1 croisement ; les arêtes sur les nœuds sont enlevées par le décollage.
-\end{itemize}
-\scriptsize\textcolor{gris}{1\,000 graphes de test. Deux premières lignes : avec l'affinage de l'époque ; les autres : modèle seul.}
-\end{column}
-\begin{column}{0.51\textwidth}
-\centering
-\includegraphics[width=\textwidth]{dessins_final.png}
-
-\scriptsize\textcolor{gris}{Nos dessins à la main et le modèle final, $1920\times1080$. Le grand cycle n'est pas encore autour comme à la main.}
-\end{column}
-\end{columns}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Résultats : un même modèle pour tous les écrans}
-\centering
-\includegraphics[width=0.88\textwidth]{taille_variable.png}
-
-\vspace{0.2cm}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l c c c c c c@{}}
-\toprule
-& 100$\times$100 & 500$\times$500 & 1280$\times$720 & 1920$\times$1080 & 1080$\times$1920 & 4K \\
-\midrule
-croisements & 17,8 & 17,5 & 17,2 & 17,1 & 17,3 & 17,1 \\
-écran utilisé (largeur / hauteur) & 96 / 95\,\% & 75 / 83\,\% & 74 / 88\,\% & 76 / 90\,\% & 91 / 75\,\% & 73 / 91\,\% \\
-\bottomrule
-\end{tabular}}
-
-\vspace{0.1cm}
-\scriptsize\textcolor{gris}{Modèle final, 100 graphes de test par taille, 3 graines. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille. Les feuilles raccourcies laissent un peu de bord libre.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Ablation : se passer du stress}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{6pt}
-\begin{tabular}{@{}lccc@{}}
-\toprule
- & \textbf{Croisements} $\downarrow$ & \textbf{Largeur utilisée} $\uparrow$ & \textbf{Hauteur utilisée} $\uparrow$ \\
-\midrule
-Avec le stress & \textbf{23,0} & 58\,\% & 98\,\% \\
-\midrule
-Sans stress, forces écran seules & 39,5 & 91\,\% & 86\,\% \\
-\quad + croisements anticipés & 32,3 & 87\,\% & 86\,\% \\
-\quad + multi-niveaux & 26,0 & 89\,\% & 98\,\% \\
-\quad \textbf{+ les deux (modèle final)} & 25,4 & 88\,\% & 98\,\% \\
-\midrule
-\multicolumn{4}{@{}l}{\scriptsize\textcolor{gris}{Variante écartée}} \\
-Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.35cm}
-\begin{minipage}{0.94\textwidth}
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item \textbf{Le stress laisse l'écran vide} en 16/9 : il garde la forme du graphe, qui ne s'étire pas.
-\item \textbf{Les forces écran seules replient les dessins} (+70\,\% de croisements) : elles sont locales.
-\item \textbf{Le multi-niveaux} ramène presque au niveau du stress, \textbf{sans aucune distance de graphe}, et remplit l'écran.
-\end{itemize}
-\end{minipage}
-
-\scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage d'avant la suppression des croisements.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Résultats : les formes une par une}
-\centering
-\includegraphics[width=\textwidth]{formes.png}
-
-\vspace{0.3cm}
-\small
-\begin{tabular}{@{}l c@{}}
-\toprule
-100 graphes de test, $500\times500$ & sans $\to$ avec \\
-\midrule
-nœuds alignés & 32\,\% $\to$ \textbf{87\,\%} \\
-arêtes à 0°, 45° ou 90° & 14\,\% $\to$ \textbf{55\,\%} \\
-nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
-\bottomrule
-\end{tabular}
-\quad
-\textcolor{gris}{\scriptsize sans croisement en plus}
-\end{frame}
-
-
-%---------------------------------------------------------------------
-\begin{frame}{Un modèle attentif aux arêtes : information et récompense}
-\begin{columns}[T]
-\begin{column}{0.45\textwidth}
-\scriptsize Les arêtes ne sont pas prédites, ce sont des segments entre les nœuds. Deux façons d'informer le modèle :
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item \textbf{A. Tête auxiliaire} : elle prédit les défauts de chaque arête (croisements, nœud collé, longueur) à partir de ses deux nœuds ; une perte en plus force le modèle à encoder les arêtes.
-\item \textbf{B. Défauts en entrée} : à chaque tour, les défauts exacts du dessin provisoire sont ajoutés à l'état des nœuds.
-\end{itemize}
-\end{column}
-\begin{column}{0.52\textwidth}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}l c c@{}}
-\toprule
-Croisements, modèle seul & loss actuelle & croisements $\times 5$ \\
-\midrule
-Sans information & 23,7 & 23,3 \\
-A. tête auxiliaire & 24,0 & \textbf{22,7} \\
-B. défauts en entrée & 24,3 & 23,0 \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.2cm}
-\raggedright
-\scriptsize\textcolor{gris}{3 graines chacun, 1\,000 graphes de test, $500\times500$, sans affinage.}
-\end{column}
-\end{columns}
-
-\vspace{0.15cm}
-\begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{L'information seule ne sert à rien} : il faut aussi récompenser son usage. Avec les termes de croisement $\times 5$, A gagne 1 croisement (ses 3 graines battent les 3 de la base) ; c'est notre nouvelle base. B est plus instable et plus lent : rejeté. Les arêtes sur les nœuds, elles, ne bougent pas.};
-\end{tikzpicture}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Apprendre l'affinage : la distillation}
-\small Pendant 4 epochs de plus, à chaque pas, le modèle voit son propre dessin passé par l'affinage, et apprend à le produire directement (distance au dessin affiné, en longueurs idéales, dans la loss).
-
-\vspace{0.3cm}
-\centering
-\footnotesize
-\begin{tabular}{@{}l c c c@{}}
-\toprule
-3 graines, $500\times500$ & croisements & arête sur nœud & temps / graphe (CPU) \\
-\midrule
-Modèle seul & 22,7 & 29\,px & 22 ms \\
-\textbf{Modèle distillé seul} & \textbf{20,6} & 30\,px & 21 ms \\
-\midrule
-Modèle + affinage & 19,9 & 0,9\,px & 80 ms \\
-\textbf{Modèle distillé + affinage} & \textbf{18,3} & 0,8\,px & 80 ms \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.3cm}
-\raggedright
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{2pt}
-\item Le modèle apprend les \textbf{trois quarts du gain} de l'affinage en croisements ; ses 3 graines battent toutes celles d'avant.
-\item Il n'apprend pas à décoller les arêtes des nœuds : elles les frôlent de 2 à 4\,px, une précision que le modèle n'atteint pas. On les décolle donc après le modèle, géométriquement : \textbf{plus d'affinage} au dessin.
-\end{itemize}
-\end{frame}
-
-
-%---------------------------------------------------------------------
-\begin{frame}{Essais : ce qu'on a essayé et abandonné}
+\begin{frame}{Résultats : toutes les mesures}
 \centering
 \scriptsize
-\renewcommand{\arraystretch}{0.9}
-\begin{tabular}{@{}p{5.2cm} p{7.4cm}@{}}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{0.85}
+\begin{tabular}{@{}l c c c c c@{}}
 \toprule
-\textbf{Essai ou idée} & \textbf{Pourquoi on l'a abandonné} \\
+ & \textbf{Aléatoire} & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
 \midrule
-Idée : sortie dans $[0, 1]$, puis étirée & revient à étirer un dessin carré : le modèle ne sait pas pour quel écran il dessine \\
-Stress qui remplit l'écran & un graphe rond ne s'étire pas : 58\,\% de la largeur en 16/9 \\
-Forces écran seules, sans multi-niveaux & dessins repliés, 39,5 croisements \\
-Tout entraîner d'un coup, sans phases & 60 croisements \\
-Grille, densité, voisinage & presque aucun effet \\
-Recettes de CoRe-GD (rejeu, balises) & dans le bruit, ou moins bon \\
-Arêtes courbes (arcs, coudes) & plus de croisements : 26,8 (arcs) et 25,2 (coudes) contre 23,9 en droit \\
-Formes imposées (contour, clusters) & effet faible, ou brouillon selon les graphes \\
-Aire des faces, cycle sur l'ovale plus lourd & dans le bruit \\
-Partir d'un dessin planaire sans croisement & 0 croisement, mais des dessins illisibles \\
-Modèle attentif : défauts en entrée (B) & plus instable et plus lent que la tête auxiliaire, sans gain \\
-Affinage au dessin (croisements, pas d'Adam) & remplacé par la distillation et le décollage \\
-Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
+\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Nos mesures}}} \\
+Croisements d'arêtes $\downarrow$ & 630,9 & \textbf{20,5} & 30,0 & 30,1 & 29,1 \\
+Nœuds superposés $\downarrow$ & 0,08\,\% & \textbf{0\,\%} & \textbf{0\,\%} & 0,02\,\% & \textbf{0\,\%} \\
+Stress normalisé $\downarrow$ & 0,420 & 0,109 & 0,062 & 0,060 & \textbf{0,059} \\
+\midrule
+\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
+Longueurs d'arêtes $\downarrow$ & 0,467 & 0,412 & 0,168 & 0,190 & \textbf{0,163} \\
+Voisinage préservé $\uparrow$ & 0,047 & \textbf{0,476} & 0,414 & 0,427 & 0,427 \\
+Angle de croisement $\downarrow$ & 0,942 & \textbf{0,476} & 0,581 & 0,610 & 0,557 \\
+Rapport d'aspect $\uparrow$ & 0,875 & \textbf{0,851} & 0,736 & 0,739 & 0,745 \\
+Résolution angulaire $\uparrow$ & 0,015 & \textbf{0,242} & 0,212 & 0,157 & 0,216 \\
+Résolution des sommets $\uparrow$ & 0,017 & \textbf{0,055} & 0,051 & 0,039 & 0,052 \\
+\midrule
+\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
+Temps par graphe & 0,1 ms & 48 ms & 20 ms & \textbf{19 ms} & 45 ms \\
+Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
 \bottomrule
 \end{tabular}
+
+\vspace{0.1cm}
+\begin{minipage}{0.86\textwidth}
+\tiny\textcolor{gris}{1\,000 graphes de test de Rome, $500\times500$. Notre modèle : moyenne de 3 entraînements. En gras : le meilleur hors aléatoire. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; mesures de (GD)$^2$ (Ahmed et al., 2020), reprises par DeepGD et SmartGD. Temps d'un graphe à la fois, prétraitement compris, RTX 6000 Ada.}
+\end{minipage}
 \end{frame}
+
+
+%---------------------------------------------------------------------
 
 %---------------------------------------------------------------------
 \section{Pour la suite}
@@ -1040,7 +804,218 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \appendix
 
 %---------------------------------------------------------------------
-\begin{frame}{Annexe : pourquoi une tête séparable}
+\begin{frame}{Annexe · Les dessins, rendus en pixels}
+\centering
+\includegraphics[height=0.74\textheight]{resultats.png}
+
+\vspace{2pt}
+{\scriptsize\textcolor{gris}{Toutes les méthodes rendues par notre rasteriseur en $500 \times 500$ px (nœuds de 4 px, arêtes de 1 px), sur des graphes jamais vus.}}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Nos règles, étape par étape}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c@{}}
+\toprule
+Croisements, 3 graines, $500^2$ & \\
+\midrule
+Avant nos règles & 24,4 \\
++ règles de nos dessins & 23,5 \\
++ tête auxiliaire, croisements $\times 5$ & 22,7 \\
++ distillation & 20,6 \\
+\textbf{+ décollage, feuilles (modèle final)} & \textbf{20,5} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{itemize}
+\setlength{\itemsep}{0pt}
+\item 3 entraînements par version : deux graines diffèrent de 0,5 (le bruit). Les 3 graines du cycle sur l'ovale battent les 3 de la base.
+\item \textbf{Écart nœud-arête} dans la loss : +1 croisement ; les arêtes sur les nœuds sont enlevées par le décollage.
+\end{itemize}
+\scriptsize\textcolor{gris}{1\,000 graphes de test. Deux premières lignes : avec l'affinage de l'époque ; les autres : modèle seul.}
+\end{column}
+\begin{column}{0.51\textwidth}
+\centering
+\includegraphics[width=\textwidth]{dessins_final.png}
+
+\scriptsize\textcolor{gris}{Nos dessins à la main et le modèle final, $1920\times1080$. Le grand cycle n'est pas encore autour comme à la main.}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Un même modèle pour tous les écrans}
+\centering
+\includegraphics[width=0.88\textwidth]{taille_variable.png}
+
+\vspace{0.2cm}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l c c c c c c@{}}
+\toprule
+& 100$\times$100 & 500$\times$500 & 1280$\times$720 & 1920$\times$1080 & 1080$\times$1920 & 4K \\
+\midrule
+croisements & 17,8 & 17,5 & 17,2 & 17,1 & 17,3 & 17,1 \\
+écran utilisé (largeur / hauteur) & 96 / 95\,\% & 75 / 83\,\% & 74 / 88\,\% & 76 / 90\,\% & 91 / 75\,\% & 73 / 91\,\% \\
+\bottomrule
+\end{tabular}}
+
+\vspace{0.1cm}
+\scriptsize\textcolor{gris}{Modèle final, 100 graphes de test par taille, 3 graines. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille. Les feuilles raccourcies laissent un peu de bord libre.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Ablation : se passer du stress}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{Croisements} $\downarrow$ & \textbf{Largeur utilisée} $\uparrow$ & \textbf{Hauteur utilisée} $\uparrow$ \\
+\midrule
+Avec le stress & \textbf{23,0} & 58\,\% & 98\,\% \\
+\midrule
+Sans stress, forces écran seules & 39,5 & 91\,\% & 86\,\% \\
+\quad + croisements anticipés & 32,3 & 87\,\% & 86\,\% \\
+\quad + multi-niveaux & 26,0 & 89\,\% & 98\,\% \\
+\quad \textbf{+ les deux (modèle final)} & 25,4 & 88\,\% & 98\,\% \\
+\midrule
+\multicolumn{4}{@{}l}{\scriptsize\textcolor{gris}{Variante écartée}} \\
+Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.35cm}
+\begin{minipage}{0.94\textwidth}
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Le stress laisse l'écran vide} en 16/9 : il garde la forme du graphe, qui ne s'étire pas.
+\item \textbf{Les forces écran seules replient les dessins} (+70\,\% de croisements) : elles sont locales.
+\item \textbf{Le multi-niveaux} ramène presque au niveau du stress, \textbf{sans aucune distance de graphe}, et remplit l'écran.
+\end{itemize}
+\end{minipage}
+
+\scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage d'avant la suppression des croisements.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Les formes une par une}
+\centering
+\includegraphics[width=\textwidth]{formes.png}
+
+\vspace{0.3cm}
+\small
+\begin{tabular}{@{}l c@{}}
+\toprule
+100 graphes de test, $500\times500$ & sans $\to$ avec \\
+\midrule
+nœuds alignés & 32\,\% $\to$ \textbf{87\,\%} \\
+arêtes à 0°, 45° ou 90° & 14\,\% $\to$ \textbf{55\,\%} \\
+nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
+\bottomrule
+\end{tabular}
+\quad
+\textcolor{gris}{\scriptsize sans croisement en plus}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Un modèle attentif aux arêtes : information et récompense}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\scriptsize Les arêtes ne sont pas prédites, ce sont des segments entre les nœuds. Deux façons d'informer le modèle :
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{A. Tête auxiliaire} : elle prédit les défauts de chaque arête (croisements, nœud collé, longueur) à partir de ses deux nœuds ; une perte en plus force le modèle à encoder les arêtes.
+\item \textbf{B. Défauts en entrée} : à chaque tour, les défauts exacts du dessin provisoire sont ajoutés à l'état des nœuds.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Croisements, modèle seul & loss actuelle & croisements $\times 5$ \\
+\midrule
+Sans information & 23,7 & 23,3 \\
+A. tête auxiliaire & 24,0 & \textbf{22,7} \\
+B. défauts en entrée & 24,3 & 23,0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\raggedright
+\scriptsize\textcolor{gris}{3 graines chacun, 1\,000 graphes de test, $500\times500$, sans affinage.}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{tikzpicture}
+  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,align=left,inner sep=4pt] {\scriptsize\textbf{L'information seule ne sert à rien} : il faut aussi récompenser son usage. Avec les termes de croisement $\times 5$, A gagne 1 croisement (ses 3 graines battent les 3 de la base) ; c'est notre nouvelle base. B est plus instable et plus lent : rejeté. Les arêtes sur les nœuds, elles, ne bougent pas.};
+\end{tikzpicture}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Apprendre l'affinage : la distillation}
+\small Pendant 4 epochs de plus, à chaque pas, le modèle voit son propre dessin passé par l'affinage, et apprend à le produire directement (distance au dessin affiné, en longueurs idéales, dans la loss).
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+3 graines, $500\times500$ & croisements & arête sur nœud & temps / graphe (CPU) \\
+\midrule
+Modèle seul & 22,7 & 29\,px & 22 ms \\
+\textbf{Modèle distillé seul} & \textbf{20,6} & 30\,px & 21 ms \\
+\midrule
+Modèle + affinage & 19,9 & 0,9\,px & 80 ms \\
+\textbf{Modèle distillé + affinage} & \textbf{18,3} & 0,8\,px & 80 ms \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\raggedright
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Le modèle apprend les \textbf{trois quarts du gain} de l'affinage en croisements ; ses 3 graines battent toutes celles d'avant.
+\item Il n'apprend pas à décoller les arêtes des nœuds : elles les frôlent de 2 à 4\,px, une précision que le modèle n'atteint pas. On les décolle donc après le modèle, géométriquement : \textbf{plus d'affinage} au dessin.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Essais : ce qu'on a essayé et abandonné}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{@{}p{5.2cm} p{7.4cm}@{}}
+\toprule
+\textbf{Essai ou idée} & \textbf{Pourquoi on l'a abandonné} \\
+\midrule
+Idée : sortie dans $[0, 1]$, puis étirée & revient à étirer un dessin carré : le modèle ne sait pas pour quel écran il dessine \\
+Stress qui remplit l'écran & un graphe rond ne s'étire pas : 58\,\% de la largeur en 16/9 \\
+Forces écran seules, sans multi-niveaux & dessins repliés, 39,5 croisements \\
+Tout entraîner d'un coup, sans phases & 60 croisements \\
+Grille, densité, voisinage & presque aucun effet \\
+Recettes de CoRe-GD (rejeu, balises) & dans le bruit, ou moins bon \\
+Arêtes courbes (arcs, coudes) & plus de croisements : 26,8 (arcs) et 25,2 (coudes) contre 23,9 en droit \\
+Formes imposées (contour, clusters) & effet faible, ou brouillon selon les graphes \\
+Aire des faces, cycle sur l'ovale plus lourd & dans le bruit \\
+Partir d'un dessin planaire sans croisement & 0 croisement, mais des dessins illisibles \\
+Modèle attentif : défauts en entrée (B) & plus instable et plus lent que la tête auxiliaire, sans gain \\
+Affinage au dessin (croisements, pas d'Adam) & remplacé par la distillation et le décollage \\
+Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Pourquoi une tête séparable}
 \small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
 
 \vspace{0.3cm}
