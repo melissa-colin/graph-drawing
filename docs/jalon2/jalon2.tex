@@ -289,7 +289,10 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   }
   \node at (3.22,0) {\dots};
   \node[num] at (2.9,0.6) {3};
-  \node[lab] at (2.9,-0.8) {16 horloges\\sin, cos};
+  \node[font=\tiny,gris] at (2.2,-0.42) {rapide};
+  \node[font=\tiny,gris] at (3.65,-0.42) {lente};
+  \node[lab] at (2.9,-0.8) {16 horloges (sin, cos)};
+  \node[draw=trait,fill=white,rounded corners=3pt,inner sep=3pt,font=\scriptsize,align=left] at (2.75,-1.5) {\textbf{rapides} : colonnes \textbf{voisines}\\\textbf{lentes} : colonnes \textbf{éloignées}};
   \draw[fleche] (4.0,0) -- (4.45,0);
 
   % 4. the small network -> the weights of column k
@@ -317,8 +320,8 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   \draw[gris] (4.9,-2.4) -- (10.1,-2.4);
   \draw[orange,very thick] (7.2,-2.5) -- (7.2,-1.55) node[above,font=\scriptsize] {position $x$};
   \draw[fleche] (10.3,0.45) -- (10.3,-1.9) -- (10.15,-1.9);
-  \node[num] at (0.65,-1.65) {6};
-  \node[lab,anchor=west] at (1.0,-1.95) {\textbf{toutes} les colonnes :\\scores $\rightarrow$ softmax\\$\rightarrow$ moyenne pondérée};
+  \node[num] at (5.35,-1.45) {6};
+  \node[lab] at (7.5,-2.75) {\textbf{toutes} les colonnes : scores $\rightarrow$ softmax $\rightarrow$ moyenne pondérée};
 \end{tikzpicture}
 
 \vspace{0.15cm}
