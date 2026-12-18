@@ -264,32 +264,67 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
 %---------------------------------------------------------------------
 \begin{frame}{Une sortie pour n'importe quelle taille d'écran}
-\footnotesize Le poids de chaque colonne de l'écran est \textbf{calculé à partir de sa position en pixels} : la tête marche donc pour n'importe quelle largeur (pareil pour les lignes).
-
-\vspace{0.1cm}
 \centering
-\begin{tikzpicture}[node distance=0.4cm]
-  \node[carte,text width=1.8cm] (x) {colonne $k$\\\scriptsize à $x_k$ pixels};
-  \node[carte,text width=2.6cm,right=of x] (f) {sinus, cosinus\\\scriptsize de $x_k$ (16 fréquences)};
-  \node[carte,text width=1.5cm,right=of f] (mlp) {petit\\réseau};
-  \node[carte,text width=1cm,right=of mlp,draw=bleu,fill=bleuclair] (w) {$w_k$};
-  \node[carte,text width=1.6cm,right=of w] (sc) {score\\$h \cdot w_k$};
-  \draw[fleche] (x) -- (f); \draw[fleche] (f) -- (mlp); \draw[fleche] (mlp) -- (w); \draw[fleche] (w) -- (sc);
+\begin{tikzpicture}[
+  num/.style={circle,fill=nuit,text=white,font=\scriptsize\bfseries,inner sep=1.2pt},
+  lab/.style={font=\scriptsize,align=center}]
+  % 1. the node: a vector of 64 numbers
+  \foreach \i/\c in {0/35,1/70,2/15,3/55,4/85,5/25,6/60,7/40} {
+    \fill[orange!\c!white,draw=orange] (6.15+0.26*\i,1.6) rectangle ++(0.26,0.26);
+  }
+  \node[num] at (5.85,1.73) {1};
+  \node[lab] at (7.2,2.15) {\textbf{nœud} : 64 nombres (GNN)};
+
+  % 2. a column of the screen: its coordinate
+  \draw[gris,thick] (0,-0.45) rectangle (1.3,0.45);
+  \fill[bleu!35] (0.8,-0.45) rectangle (0.92,0.45);
+  \node[num] at (0.65,0.75) {2};
+  \node[lab] at (0.65,-0.8) {colonne $k$\\à $x_k$ pixels};
+  \draw[fleche] (1.4,0) -- (1.85,0);
+
+  % 3. the 16 clocks: sin, cos
+  \foreach \c/\a in {2.2/80,2.8/200,3.65/20} {
+    \draw[trait,fill=white,thick] (\c,0) circle (0.26);
+    \draw[orange,very thick] (\c,0) -- ++({90-\a}:0.22);
+  }
+  \node at (3.22,0) {\dots};
+  \node[num] at (2.9,0.6) {3};
+  \node[lab] at (2.9,-0.8) {16 horloges\\sin, cos};
+  \draw[fleche] (4.0,0) -- (4.45,0);
+
+  % 4. the small network -> the weights of column k
+  \node[carte,font=\scriptsize] (mlp) at (5.1,0) {petit\\réseau};
+  \node[num] at (5.1,0.75) {4};
+  \draw[fleche] (mlp.east) -- (6.1,0);
+  \foreach \i/\c in {0/50,1/20,2/75,3/40,4/90,5/30,6/65,7/15} {
+    \fill[bleu!\c!white,draw=bleu] (6.15+0.26*\i,-0.13) rectangle ++(0.26,0.26);
+  }
+  \node[lab] at (7.2,-0.5) {poids de la colonne $k$};
+
+  % 5. matching: the score of column k
+  \node[circle,draw=nuit,thick,inner sep=1.5pt,font=\small] (dot) at (9.0,0.86) {$\times$};
+  \draw[fleche] (8.27,1.73) -| (dot.north);
+  \draw[fleche] (8.27,0) -| (dot.south);
+  \node[num] at (8.6,1.25) {5};
+  \node[lab,anchor=west] (sk) at (9.45,0.86) {score de\\la colonne $k$};
+  \node[lab,anchor=west,font=\scriptsize\bfseries] at (9.3,1.45) {matching};
+  \draw[fleche] (dot.east) -- (sk.west);
+
+  % 6. soft-argmax over all the columns
+  \foreach \i/\h in {0/0.04,1/0.08,2/0.16,3/0.32,4/0.55,5/0.7,6/0.5,7/0.28,8/0.12,9/0.05,10/0.03,11/0.02} {
+    \fill[bleu!75] (5.0+0.42*\i,-2.4) rectangle ++(0.3,\h);
+  }
+  \draw[gris] (4.9,-2.4) -- (10.1,-2.4);
+  \draw[orange,very thick] (7.2,-2.5) -- (7.2,-1.55) node[above,font=\scriptsize] {position $x$};
+  \draw[fleche] (10.3,0.45) -- (10.3,-1.9) -- (10.15,-1.9);
+  \node[num] at (0.65,-1.65) {6};
+  \node[lab,anchor=west] at (1.0,-1.95) {\textbf{toutes} les colonnes :\\scores $\rightarrow$ softmax\\$\rightarrow$ moyenne pondérée};
 \end{tikzpicture}
 
-\vspace{0.1cm}
-\raggedright
-\footnotesize
-\begin{itemize}
-\setlength{\itemsep}{0pt}
-\item Le softmax porte sur les \textbf{vraies colonnes} de l'image demandée (pareil pour les lignes) ; la position, moyenne de colonnes prises entre les marges, est \textbf{dans le cadre par construction}.
-\item Idées de \textbf{LIIF} (une image comme fonction des coordonnées) et des \textbf{Fourier features} (sinus et cosinus pour distinguer des colonnes voisines). Les coordonnées restent en pixels.
-\item Une \textbf{marge vide de 3\,\%} du plus petit côté de l'écran (au moins le rayon d'un nœud) : le dessin ne colle jamais au bord.
-\end{itemize}
+\vspace{0.15cm}
+\scriptsize\textcolor{gris}{Pareil pour les lignes ($y$). Toujours dans le cadre. Même coût de 100$\times$100 à la 4K.}
 
-\scriptsize\textcolor{gris}{Même coût de 100$\times$100 à la 4K ($\sim$40\,ms par batch).}
-
-\centering\tiny\textcolor{gris}{LIIF (Chen et al., 2021) \quad·\quad Fourier features (Tancik et al., 2020)}
+\tiny\textcolor{gris}{LIIF (Chen et al., 2021) \quad·\quad Fourier features (Tancik et al., 2020)}
 \end{frame}
 
 %---------------------------------------------------------------------
