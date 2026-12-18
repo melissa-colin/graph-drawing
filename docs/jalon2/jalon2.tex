@@ -139,16 +139,22 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 \begin{frame}[c]{Notre idée : un réseau qui place les nœuds directement en pixels}
 \centering
 \begin{tikzpicture}[node distance=0.32cm]
-  \node[carte] (g) {\textbf{Graphe}\\\scriptsize + taille d'écran $(W, H)$};
+  \node[carte,minimum height=1.05cm] (g) {\textbf{Graphe}};
   \node[carte,right=of g,minimum height=1.05cm] (pre) {\textbf{Prétraitement}};
-  \node[carte,right=of pre,fill=bleuclair,draw=bleu] (gnn) {\textbf{Modèle}\\\scriptsize GNN};
+  \node[carte,right=0.6cm of pre,fill=bleuclair,draw=bleu] (gnn) {\textbf{Modèle}\\\scriptsize GNN};
+  \node[carte,below=0.7cm of pre] (ecran) {\textbf{Taille d'écran}\\\scriptsize $(W, H)$};
   \node[carte,right=of gnn] (pos) {\textbf{Positions}\\\scriptsize $(N,2)$ en pixels};
-  \node[carte,right=of pos,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize 100\,\% écran};
+  \node[carte,right=0.9cm of pos,yshift=1.0cm,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize 100\,\% écran};
+  \node[carte,right=0.9cm of pos,yshift=-1.0cm] (af) {\textbf{Après}\\\scriptsize arêtes décollées des nœuds,\\[-2pt]\scriptsize feuilles raccourcies, centrage};
+  \node[font=\scriptsize\bfseries,orange,above=0.05cm of cout] {entraînement};
+  \node[font=\scriptsize\bfseries,bleu,below=0.05cm of af] {dessin};
   \draw[fleche] (g) -- (pre);
   \draw[fleche] (pre) -- (gnn);
+  \draw[fleche] (ecran) -| (gnn);
   \draw[fleche] (gnn) -- (pos);
-  \draw[fleche] (pos) -- (cout);
-  \draw[-{Stealth[length=2.5mm]},thick,orange,dashed] (cout.south) -- ++(0,-0.55) -| node[pos=0.25,below,font=\scriptsize]{le gradient remonte jusqu'aux poids du modèle} (gnn.south);
+  \draw[fleche] (pos.east) -- (cout.west);
+  \draw[fleche] (pos.east) -- (af.west);
+  \draw[-{Stealth[length=2.5mm]},thick,orange,dashed] (cout.north) -- ++(0,0.75) -| node[pos=0.25,above,font=\scriptsize]{le gradient remonte jusqu'aux poids du modèle} (gnn.north);
 \end{tikzpicture}
 
 \end{frame}
@@ -158,13 +164,13 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[node distance=0.3cm]
-  \node[carte] (enc) {\textbf{Encodeur}\\\scriptsize un MLP par nœud};
+  \node[carte] (enc) {\textbf{Encodeur}\\\scriptsize un MLP par nœud\\[-2pt]\scriptsize + taille d'écran};
   \node[carte,right=0.55cm of enc] (mp) {\textbf{Messages}\\\scriptsize le long des arêtes};
   \node[carte,right=of mp] (br) {\textbf{Dessin provisoire}\\\scriptsize par la soft-argmax};
   \node[carte,right=of br] (knn) {\textbf{Messages}\\\scriptsize entre voisins\\[-2pt]\scriptsize dans le dessin};
   \node[carte,right=0.55cm of knn,fill=bleuclair,draw=bleu] (sa) {\textbf{Soft-argmax}\\\scriptsize positions en pixels\\[-2pt]\scriptsize pour l'écran $(W, H)$};
-  \node[carte,right=0.55cm of sa,fill=orangeclair,draw=orange,dashed] (af) {\textbf{Après}\\\scriptsize arêtes décollées\\[-2pt]\scriptsize des nœuds, feuilles\\[-2pt]\scriptsize raccourcies};
-  \node[draw=bleu,dashed,rounded corners=6pt,fit=(mp)(br)(knn),inner sep=7pt,label={[font=\scriptsize,bleu]above:répété environ 5 fois}] (boucle) {};
+  \node[carte,right=0.55cm of sa,fill=orangeclair,draw=orange,dashed] (af) {\textbf{Après}\\\scriptsize arêtes décollées\\[-2pt]\scriptsize des nœuds, feuilles\\[-2pt]\scriptsize raccourcies, centrage};
+  \node[draw=bleu,dashed,rounded corners=6pt,fit=(mp)(br)(knn),inner sep=7pt,label={[font=\scriptsize,bleu]above:répété : $\approx$ 5 tours à l'entraînement, 12 au dessin}] (boucle) {};
   \draw[fleche] (enc) -- (boucle);
   \draw[fleche] (mp) -- (br);
   \draw[fleche] (br) -- (knn);
