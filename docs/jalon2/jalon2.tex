@@ -344,11 +344,11 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
   etape/.style={draw=trait,fill=white,rounded corners=4pt,inner sep=3pt,font=\scriptsize,align=left,text width=9.4cm}]
   \node[etape,draw=bleu,line width=0.8pt] (e1) at (0,0) {\textbf{Structure} \hfill \textcolor{gris}{depuis zéro, 30 epochs, lr $2\cdot10^{-4}$}\\[2pt]
     loss : longueur idéale + espacement + place utilisée + multi-niveaux};
-  \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 8 epochs, lr $10^{-4}$}\\[2pt]
+  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 8 epochs, lr $10^{-4}$}\\[2pt]
     loss : celle de 1 + chevauchements, angles, formes, croisements ($\times 5$), règles de nos dessins ($\times 5$), tête auxiliaire};
-  \node[etape,draw=bleu,line width=0.8pt,below=0.25cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 4 epochs, lr $10^{-4}$}\\[2pt]
+  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 4 epochs, lr $10^{-4}$}\\[2pt]
     loss : celle de 2 + distance à son propre dessin affiné (croisements enlevés, 5 pas d'Adam)};
-  \node[etape,draw=orange,dashed,line width=0.8pt,below=0.25cm of e3] (e4) {\textbf{Au dessin} \hfill \textcolor{gris}{sans apprentissage}\\[2pt]
+  \node[etape,draw=orange,dashed,line width=0.8pt,below=0.45cm of e3] (e4) {\textbf{Au dessin} \hfill \textcolor{gris}{sans apprentissage}\\[2pt]
     le modèle (12 tours), puis arêtes décollées des nœuds qu'elles frôlent, feuilles raccourcies, centrage};
   \node[num] at ($(e1.west)+(-0.45,0)$) {1};
   \node[num] at ($(e2.west)+(-0.45,0)$) {2};
@@ -358,7 +358,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{tikzpicture}
 
 \vspace{0.1cm}
-\scriptsize\textcolor{gris}{Données : les 10\,000 graphes d'entraînement de Rome, par batchs de 4, un écran tiré au hasard à chaque batch (14 tailles, de 100$\times$100 à la 4K) ; arrêt anticipé sur les 531 graphes de validation.}
+\parbox{0.85\textwidth}{\centering\scriptsize\textcolor{gris}{Données : les 10\,000 graphes d'entraînement de Rome, batchs de 4, un écran au hasard par batch (14 tailles, de 100$\times$100 à la 4K) ; arrêt anticipé sur la validation.}}
 \end{frame}
 
 %---------------------------------------------------------------------
