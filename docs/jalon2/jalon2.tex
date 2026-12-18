@@ -1048,4 +1048,98 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable). Mesuré sur un écran de 500$\times$500.}
 \end{frame}
 
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Arêtes courbes : du waypoint au rendu}
+\centering
+\begin{tikzpicture}[node distance=0.38cm]
+  \node[carte,text width=1.75cm] (h) {\textcolor{bleu}{\scriptsize 1. ENTRÉE}\\\textbf{Deux états}\\[2pt]\scriptsize $h_u$ et $h_v$, ses deux nœuds};
+  \node[carte,text width=2.1cm,right=of h,draw=bleu,line width=0.8pt] (t) {\textcolor{bleu}{\scriptsize 2. TÊTE}\\\textbf{Petit MLP}\\[2pt]\scriptsize un décalage $o_k$ par waypoint};
+  \node[carte,text width=2.1cm,right=of t] (w) {\textcolor{bleu}{\scriptsize 3. WAYPOINTS}\\\textbf{Des coudes}\\[2pt]\scriptsize écartés de\\$o_k \times$ longueur};
+  \node[carte,text width=2.5cm,right=of w,draw=orange,dashed,line width=0.8pt] (s) {\textcolor{orange}{\scriptsize 4. POST-TRAIT.}\\\textbf{Détours}\\[2pt]\scriptsize pour enlever des croisements};
+  \node[carte,text width=1.95cm,right=of s,draw=orange,line width=0.8pt] (r) {\textcolor{orange}{\scriptsize 5. RENDU}\\\textbf{Arrondis}\\[2pt]\scriptsize Bézier, puis pixels};
+  \draw[fleche] (h) -- (t); \draw[fleche] (t) -- (w); \draw[fleche] (w) -- (s); \draw[fleche] (s) -- (r);
+\end{tikzpicture}
+
+\vspace{0.25cm}
+\begin{tikzpicture}[nd/.style={circle,fill=bleu,inner sep=0pt,minimum size=7pt},scale=0.92]
+  % waypoints
+  \node[nd,label={[font=\scriptsize]below:$u$}] (a) at (0,0) {}; \node[nd,label={[font=\scriptsize]below:$v$}] (b) at (6,0) {};
+  \draw[gris,dashed] (a) -- (b);
+  \draw[gris,thick] (a) -- (1.5,0.8) -- (3,0) -- (4.5,-0.65) -- (b);
+  \draw[orange,thick,-{Stealth[length=1.6mm]}] (1.5,0) -- node[right,font=\scriptsize] {$o_1$} (1.5,0.74);
+  \draw[orange,thick,-{Stealth[length=1.6mm]}] (4.5,0) -- node[right,font=\scriptsize] {$o_3$} (4.5,-0.59);
+  \foreach \x/\y in {1.5/0.8,3/0,4.5/-0.65} \fill[orange] (\x,\y) circle (2.2pt);
+  \node[orange,font=\scriptsize] at (3.35,0.32) {$o_2 = 0$};
+  % rendu
+  \draw[fleche] (6.6,0) -- (7.4,0);
+  \node[nd] (c) at (8,0) {}; \node[nd] (d) at (14,0) {};
+  \draw[nuit,line width=1.2pt,rounded corners=9pt] (c) -- (9.5,0.8) -- (11,0) -- (12.5,-0.65) -- (d);
+\end{tikzpicture}
+
+\vspace{0.1cm}
+\raggedright
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Décalage 0 = arête droite} : toutes les arêtes sont droites au début de l'entraînement.
+\item \textbf{Loss calculée sur la ligne brisée} : 3 waypoints = 4 segments.
+\item \textbf{Pénalité de longueur} : une arête ne se courbe que si le gain sur les autres métriques la compense.
+\item \textbf{Post-traitement} : 210 positions testées par arête croisée, la meilleure est gardée.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Arêtes courbes : exemple}
+\centering
+\includegraphics[width=\textwidth]{aretes_courbes_exemple.pdf}
+
+\vspace{0.1cm}
+\footnotesize
+\begin{minipage}{0.9\textwidth}
+\begin{itemize}
+\setlength{\itemsep}{3pt}
+\item \textbf{1 waypoint par arête}.
+\item \textbf{Loss} : 10 arêtes sur 50 légèrement courbées, sans baisse des croisements.
+\item \textbf{Post-traitement} : 2 détours suffisent à supprimer 2 croisements.
+\end{itemize}
+\end{minipage}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Arêtes courbes : résultats et limites}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{@{}l l c c c@{}}
+\toprule
+ & \textbf{Méthode de courbure} & \textbf{Croisements} & \textbf{Nœuds cachés} & \textbf{Temps / graphe} \\
+\midrule
+\textbf{Droites} & aucune & 28,3 & 3,6\,px & \textbf{184 ms} \\
+\textbf{Loss} & descente de gradient & 29,0 \textcolor{rouge}{(+2\,\%)} & 1,6\,px & 243 ms \\
+\textbf{Post-traitement} & recherche de détours & \textbf{25,5} \textcolor{vert}{($-$10\,\%)} & 3,3\,px & 584 ms \textcolor{rouge}{($\times$3,2)} \\
+\textbf{Loss + post-traitement} & gradient, puis recherche & 26,4 \textcolor{vert}{($-$7\,\%)} & \textbf{1,5\,px} & 644 ms \textcolor{rouge}{($\times$3,5)} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{minipage}{0.88\textwidth}
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Croisements : seul le post-traitement les réduit.} La loss les déplace sans les supprimer.
+\item \textbf{Nœuds cachés par une arête : réduits par la loss}, de 3,6 à 1,6 pixels cachés par dessin.
+\item \textbf{Entraînement : calcul de la loss $\times$2} avec 3 waypoints (26 $\to$ 53 ms), soit +40\,\% de temps par pas.
+\end{itemize}
+\end{minipage}
+
+\vspace{0.15cm}
+\begin{tikzpicture}
+  \node[carte,draw=orange,fill=orangeclair,text width=0.92\textwidth,inner sep=3pt] {\footnotesize\textbf{Au mieux $-$10\,\% de croisements, pour un temps de dessin $\times$3,2} : les arêtes droites sont conservées.};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\tiny\textcolor{gris}{531 graphes de validation, 1 waypoint par arête. Loss : courbes obtenues à l'affinage, pas par la tête. CPU Apple M2.}
+\end{frame}
+
 \end{document}
