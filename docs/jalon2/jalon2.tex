@@ -252,7 +252,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
     \draw[orange,thick] (4.95,3.85) circle (0.5);
   \end{scope}
   \draw[-{Stealth[length=2mm]},thick,orange] (7.2,1.55) -- (8.25,1.55) node[right,font=\scriptsize,nuit,align=left] {position $(x, y)$\\continue,\\entre deux pixels};
-  \node[font=\scriptsize,align=center] at (6.55,-1.05) {on ne prédit que \textbf{500 + 500} valeurs\\(colonnes + lignes), pas \textbf{500 $\times$ 500}};
+  \node[font=\scriptsize,align=center] at (6.95,-1.05) {on ne prédit que \textbf{$W + H$} valeurs (une par colonne\\et une par ligne de l'écran), pas \textbf{$W \times H$}};
 
   % ---------------- formule
   \node[font=\small] at (4.55,-1.85) {$\displaystyle x \;=\; \sum_{\text{colonnes } k} \mathrm{softmax}(s)_k \cdot x_k$ \quad (pareil pour $y$ avec les lignes)};
@@ -1169,7 +1169,7 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \end{tabular}
 
 \vspace{0.3cm}
-\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable).}
+\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable). Mesuré sur un écran de 500$\times$500.}
 \end{frame}
 
 \end{document}
