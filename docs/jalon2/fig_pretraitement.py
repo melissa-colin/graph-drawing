@@ -1,5 +1,5 @@
 """Figure de la slide « Le prétraitement, sur un exemple » : ce que load_graphml calcule pour un petit graphe
-de Rome. Les valeurs viennent du vrai code (src/data.py, et la taille de l'écran ajoutée par src/model.py) ; seul le placement des nœuds (Kamada-Kawai)
+de Rome. Les valeurs viennent du vrai code (src/data.py) ; seul le placement des nœuds (Kamada-Kawai)
 sert à l'affichage. Lancer depuis la racine du projet : python docs/jalon2/fig_pretraitement.py"""
 import sys
 from pathlib import Path
@@ -14,7 +14,6 @@ from data import load_graphml
 GRAPH = Path("data/rome/grafo1000.14.graphml")
 SOURCE = 0  # nœud dont on montre les distances et la ligne de x
 OUT = Path("docs/jalon2/pretraitement.png")
-SCREEN = (500 / 1000, 500 / 1000)  # largeur et hauteur de l'écran en milliers de pixels, ajoutées par le modèle
 
 g = load_graphml(GRAPH)
 G = nx.Graph()
@@ -61,9 +60,9 @@ for ax in axes:
     ax.set_aspect("equal")
 
 row = x[SOURCE]
-text = ("x du nœud ★ = [ bruit {:.2f} | degré {:.0f} | 1 | Laplacien {} | écran {:.2f} {:.2f} ]"
-        .format(row[0], row[1], " ".join(f"{v:+.2f}" for v in row[3:]), *SCREEN))
-fig.text(0.5, 0.05, text, ha="center", fontsize=12.5, family="DejaVu Sans Mono", color="#111827",
+text = ("x du nœud ★ = [ bruit {:.2f} | degré {:.0f} | 1 | Laplacien {} ]"
+        .format(row[0], row[1], "  ".join(f"{v:+.2f}" for v in row[3:])))
+fig.text(0.5, 0.05, text, ha="center", fontsize=14, family="DejaVu Sans Mono", color="#111827",
          bbox=dict(boxstyle="round,pad=0.5", fc="#eef4fb", ec=bleu))
 fig.subplots_adjust(left=0.01, right=0.99, top=0.82, bottom=0.2, wspace=0.05)
 fig.savefig(OUT, dpi=200, transparent=True)
