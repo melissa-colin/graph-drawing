@@ -51,17 +51,19 @@
 %---------------------------------------------------------------------
 \begin{frame}{Plan}
 \begin{enumerate}
-\setlength{\itemsep}{6pt}
-\item Contexte : le sujet, un rapide état de l'art
-\item Données et prétraitement
-\item Méthode : l'idée, l'architecture, une sortie pour tout écran, une loss sans stress
-\item Résultats : comparaison, tailles d'écran, formes, ablation
-\item Pour la suite
+\setlength{\itemsep}{5pt}
+\item \textbf{Le problème} : dessiner un graphe pour un écran
+\item \textbf{Notre idée} et ce qu'elle apporte
+\item \textbf{Données} et prétraitement
+\item \textbf{Le modèle} : un GNN qui place les nœuds en pixels, pour tout écran
+\item \textbf{L'entraînement} : trois étapes, puis le dessin
+\item \textbf{Résultats} : dessins, comparaison sur 6 écrans, ce qu'on retient
+\item \textbf{Impact environnemental}
+\item \textbf{Pour la suite}
 \end{enumerate}
 \end{frame}
 
-%---------------------------------------------------------------------
-\section{Contexte}
+\section{Le problème}
 
 %---------------------------------------------------------------------
 \begin{frame}{Le sujet}
@@ -95,10 +97,49 @@ CoRe-GD (ICLR 2024) & un GNN récurrent qui se recâble selon son propre dessin 
 \end{tabularx}
 
 \vspace{0.5cm}
-\textcolor{gris}{Toutes optimisent dans un espace géométrique, où un nœud est un point et une arête un segment sans épaisseur. Les pixels n'arrivent qu'à l'affichage, et cette discrétisation peut dégrader la qualité du dessin.}
+\textcolor{gris}{Toutes optimisent dans un espace géométrique, où un nœud est un point et une arête un segment sans épaisseur. Les pixels n'arrivent qu'à l'affichage, et cette discrétisation peut dégrader la qualité du dessin. \textbf{Aucune ne connaît la taille de l'écran} : le dessin est mis à l'échelle après coup.}
+\end{frame}
+
+\section{Notre idée}
+
+%---------------------------------------------------------------------
+\begin{frame}{Notre contribution}
+\centering
+\begin{tikzpicture}[node distance=0.4cm,
+  carteC/.style={carte,text width=3.55cm,minimum height=2.6cm,align=center}]
+  \node[carteC,draw=bleu,line width=0.8pt] (a) {\textcolor{bleu}{\scriptsize 1}\\\textbf{Dessiner pour l'écran demandé}\\[3pt]\scriptsize le modèle reçoit la taille de l'écran et place les nœuds directement en pixels, de 100$\times$100 à la 4K, téléphone compris};
+  \node[carteC,draw=orange,line width=0.8pt,right=of a] (b) {\textcolor{orange}{\scriptsize 2}\\\textbf{Une loss 100\,\% écran}\\[3pt]\scriptsize aucune distance de graphe (pas de stress) : longueurs, espacement, chevauchements et croisements mesurés sur le dessin};
+  \node[carteC,draw=vert,line width=0.8pt,right=of b] (c) {\textcolor{vert}{\scriptsize 3}\\\textbf{Les règles de nos dessins}\\[3pt]\scriptsize trouvées en dessinant nous-mêmes des graphes à la main : chaînes droites, gros nœuds, grand cycle sur l'ovale};
+\end{tikzpicture}
+
+\vspace{0.5cm}
+\small Sur 6 écrans : \textbf{30\,\% de croisements en moins} que CoRe-GD, et presque plus d'arêtes posées sur des nœuds, avec un seul modèle et sans retouche coûteuse.
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}[c]{Notre idée : un réseau qui place les nœuds directement en pixels}
+\centering
+\begin{tikzpicture}[node distance=0.32cm]
+  \node[carte,minimum height=1.05cm] (g) {\textbf{Graphe}};
+  \node[carte,right=of g,minimum height=1.05cm] (pre) {\textbf{Prétraitement}};
+  \node[carte,right=0.6cm of pre,fill=bleuclair,draw=bleu] (gnn) {\textbf{Modèle}\\\scriptsize GNN};
+  \node[carte,below=0.7cm of pre] (ecran) {\textbf{Taille d'écran}\\\scriptsize $(W, H)$};
+  \node[carte,right=of gnn] (pos) {\textbf{Positions}\\\scriptsize $(N,2)$ en pixels};
+  \node[carte,right=0.9cm of pos,yshift=1.0cm,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize 100\,\% écran};
+  \node[carte,right=0.9cm of pos,yshift=-1.0cm] (af) {\textbf{Après}\\\scriptsize arêtes décollées des nœuds,\\[-2pt]\scriptsize feuilles raccourcies, centrage};
+  \node[font=\scriptsize\bfseries,orange,above=0.05cm of cout] {entraînement};
+  \node[font=\scriptsize\bfseries,bleu,below=0.05cm of af] {dessin};
+  \draw[fleche] (g) -- (pre);
+  \draw[fleche] (pre) -- (gnn);
+  \draw[fleche] (ecran) -| (gnn);
+  \draw[fleche] (gnn) -- (pos);
+  \draw[fleche] (pos.east) -- (cout.west);
+  \draw[fleche] (pos.east) -- (af.west);
+  \draw[-{Stealth[length=2.5mm]},thick,orange,dashed] (cout.north) -- ++(0,0.75) -| node[pos=0.25,above,font=\scriptsize]{le gradient remonte jusqu'aux poids du modèle} (gnn.north);
+\end{tikzpicture}
+
+\end{frame}
+
 \section{Données et prétraitement}
 
 %---------------------------------------------------------------------
@@ -135,32 +176,7 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 \end{minipage}
 \end{frame}
 
-%---------------------------------------------------------------------
-\section{Méthode}
-
-%---------------------------------------------------------------------
-\begin{frame}[c]{Notre idée : un réseau qui place les nœuds directement en pixels}
-\centering
-\begin{tikzpicture}[node distance=0.32cm]
-  \node[carte,minimum height=1.05cm] (g) {\textbf{Graphe}};
-  \node[carte,right=of g,minimum height=1.05cm] (pre) {\textbf{Prétraitement}};
-  \node[carte,right=0.6cm of pre,fill=bleuclair,draw=bleu] (gnn) {\textbf{Modèle}\\\scriptsize GNN};
-  \node[carte,below=0.7cm of pre] (ecran) {\textbf{Taille d'écran}\\\scriptsize $(W, H)$};
-  \node[carte,right=of gnn] (pos) {\textbf{Positions}\\\scriptsize $(N,2)$ en pixels};
-  \node[carte,right=0.9cm of pos,yshift=1.0cm,fill=orangeclair,draw=orange] (cout) {\textbf{Loss}\\\scriptsize 100\,\% écran};
-  \node[carte,right=0.9cm of pos,yshift=-1.0cm] (af) {\textbf{Après}\\\scriptsize arêtes décollées des nœuds,\\[-2pt]\scriptsize feuilles raccourcies, centrage};
-  \node[font=\scriptsize\bfseries,orange,above=0.05cm of cout] {entraînement};
-  \node[font=\scriptsize\bfseries,bleu,below=0.05cm of af] {dessin};
-  \draw[fleche] (g) -- (pre);
-  \draw[fleche] (pre) -- (gnn);
-  \draw[fleche] (ecran) -| (gnn);
-  \draw[fleche] (gnn) -- (pos);
-  \draw[fleche] (pos.east) -- (cout.west);
-  \draw[fleche] (pos.east) -- (af.west);
-  \draw[-{Stealth[length=2.5mm]},thick,orange,dashed] (cout.north) -- ++(0,0.75) -| node[pos=0.25,above,font=\scriptsize]{le gradient remonte jusqu'aux poids du modèle} (gnn.north);
-\end{tikzpicture}
-
-\end{frame}
+\section{Le modèle}
 
 %---------------------------------------------------------------------
 \begin{frame}{L'architecture : un GNN récurrent et une sortie en pixels}
@@ -264,7 +280,6 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{tikzpicture}
 \end{frame}
 
-
 %---------------------------------------------------------------------
 \begin{frame}{Une sortie pour n'importe quelle taille d'écran}
 \centering
@@ -333,6 +348,8 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 
 \tiny\textcolor{gris}{LIIF (Chen et al., 2021) \quad·\quad Fourier features (Tancik et al., 2020)}
 \end{frame}
+
+\section{L'entraînement}
 
 %---------------------------------------------------------------------
 \begin{frame}[t]{L'entraînement et le dessin, étape par étape}
@@ -585,17 +602,6 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Étape 2 · Lisibilité : la tête auxiliaire}
-\begin{itemize}
-\setlength{\itemsep}{10pt}
-\item Une petite tête en plus, sur chaque arête : à partir des états de ses deux nœuds, elle \textbf{prédit les défauts de l'arête} (croisements, nœud collé, longueur).
-\item Ces défauts sont mesurés exactement sur le dessin du modèle ; la loss ajoute l'écart au carré ($\times 0{,}1$).
-\item Pour bien prédire, le GNN doit savoir \textbf{où passent les arêtes}.
-\item Elle ne sert qu'à l'entraînement, pas au dessin.
-\end{itemize}
-\end{frame}
-
-%---------------------------------------------------------------------
 \begin{frame}{Étape 2 · Lisibilité : des formes}
 \begin{columns}[T]
 \begin{column}{0.31\textwidth}
@@ -667,7 +673,53 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Étape 2 · Lisibilité : la tête auxiliaire}
+\begin{itemize}
+\setlength{\itemsep}{10pt}
+\item Une petite tête en plus, sur chaque arête : à partir des états de ses deux nœuds, elle \textbf{prédit les défauts de l'arête} (croisements, nœud collé, longueur).
+\item Ces défauts sont mesurés exactement sur le dessin du modèle ; la loss ajoute l'écart au carré ($\times 0{,}1$).
+\item Pour bien prédire, le GNN doit savoir \textbf{où passent les arêtes}.
+\item Elle ne sert qu'à l'entraînement, pas au dessin.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 3 · Distillation : apprendre à se corriger}
+\begin{itemize}
+\setlength{\itemsep}{9pt}
+\item On part du modèle de l'étape 2.
+\item À chaque pas, on prend le dessin du modèle et on le \textbf{corrige à part} : les croisements sont enlevés en déplaçant des nœuds, puis 5 pas d'Adam sur les défauts locaux. C'est la \textbf{cible}.
+\item La loss ajoute la distance entre le dessin du modèle et cette cible ($\times 5$, en longueurs idéales).
+\item Le modèle apprend à faire directement ce que faisait la correction : au dessin, \textbf{plus besoin de la lancer}.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Étape 4 · Au dessin : trois retouches géométriques}
+\begin{itemize}
+\setlength{\itemsep}{9pt}
+\item Le modèle seul dessine, en \textbf{12 tours}.
+\item \textbf{Arêtes décollées des nœuds} : un nœud qu'une arête frôle (de 2 à 4\,px) est poussé perpendiculairement, juste assez, sans ajouter de croisement.
+\item \textbf{Feuilles raccourcies} : chaque feuille glisse vers son voisin, jusqu'à 35\,\% de la longueur idéale, comme dans nos dessins ; aucun croisement en plus.
+\item \textbf{Centrage} : le dessin est mis au milieu de l'écran.
+\end{itemize}
+\vspace{0.2cm}
+\small\textcolor{gris}{Aucun apprentissage : quelques millisecondes ; 48\,ms par graphe en tout.}
+\end{frame}
+
 \section{Résultats}
+
+%---------------------------------------------------------------------
+\begin{frame}{Comment on compare}
+\begin{itemize}
+\setlength{\itemsep}{7pt}
+\item \textbf{Méthodes} : Kamada-Kawai (classique), DeepGD et CoRe-GD (deux GNN, avec leurs poids publiés pour Rome).
+\item \textbf{Graphes} : les 1\,000 graphes de test de Rome, jamais vus à l'entraînement (même découpage que DeepGD et CoRe-GD).
+\item \textbf{Écrans} : 6 formats, carré, 4:3, 16:9, Full HD, téléphone et portrait. Notre modèle dessine pour chaque écran ; les autres donnent des coordonnées qu'on met à l'échelle de l'écran \textbf{sans les déformer}.
+\item \textbf{Mesures} : à l'écran (croisements, chevauchements, arêtes sur un nœud, écran utilisé), le stress, et les 6 mesures de (GD)$^2$ reprises par DeepGD et SmartGD.
+\item Notre modèle : moyenne de 3 entraînements.
+\end{itemize}
+\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Résultats : nos dessins sur plusieurs écrans}
@@ -692,42 +744,121 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
-\renewcommand{\arraystretch}{0.85}
-\begin{tabular}{@{}l c c c c c@{}}
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}l c c c c@{}}
 \toprule
- & \textbf{Aléatoire} & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
+ & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
 \midrule
-\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
-Croisements d'arêtes $\downarrow$ & 627,8 & \textbf{20,5} & 30,0 & 30,1 & 29,0 \\
-Nœuds superposés $\downarrow$ & 0,039\,\% & \textbf{0,001\,\%} & \textbf{0,001\,\%} & 0,012\,\% & \textbf{0,001\,\%} \\
-Arêtes sur un nœud $\downarrow$ & 27,16 & \textbf{0,14} & 3,95 & 5,57 & 4,06 \\
-Écran utilisé $\uparrow$ & 88\,\% & 60\,\% & 61\,\% & \textbf{63\,\%} & 59\,\% \\
-Stress normalisé $\downarrow$ & 0,436 & 0,116 & 0,062 & 0,060 & \textbf{0,059} \\
+\multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
+Croisements d'arêtes $\downarrow$ & \textbf{20,5} & 30,0 & 30,1 & 29,0  \\
+Nœuds superposés $\downarrow$ & \textbf{0,001\,\%} & \textbf{0,001\,\%} & 0,012\,\% & \textbf{0,001\,\%}  \\
+Arêtes sur un nœud $\downarrow$ & \textbf{0,14} & 3,95 & 5,57 & 4,06  \\
+Écran utilisé $\uparrow$ & 60\,\% & 61\,\% & \textbf{63\,\%} & 59\,\%  \\
+Stress normalisé $\downarrow$ & 0,116 & 0,062 & 0,060 & \textbf{0,059}  \\
 \midrule
-\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
-Longueurs d'arêtes $\downarrow$ & 0,502 & 0,431 & 0,168 & 0,190 & \textbf{0,163} \\
-Voisinage préservé $\uparrow$ & 0,048 & \textbf{0,463} & 0,414 & 0,427 & 0,427 \\
-Angle de croisement $\downarrow$ & 0,949 & \textbf{0,509} & 0,581 & 0,611 & 0,557 \\
-Rapport d'aspect $\uparrow$ & 0,619 & 0,697 & 0,736 & 0,738 & \textbf{0,744} \\
-Résolution angulaire $\uparrow$ & 0,013 & 0,204 & 0,212 & 0,158 & \textbf{0,215} \\
-Résolution des sommets $\uparrow$ & 0,016 & 0,047 & 0,051 & 0,039 & \textbf{0,052} \\
+\multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
+Longueurs d'arêtes $\downarrow$ & 0,431 & 0,168 & 0,190 & \textbf{0,163}  \\
+Voisinage préservé $\uparrow$ & \textbf{0,463} & 0,414 & 0,427 & 0,427  \\
+Angle de croisement $\downarrow$ & \textbf{0,509} & 0,581 & 0,611 & 0,557  \\
+Rapport d'aspect $\uparrow$ & 0,697 & 0,736 & 0,738 & \textbf{0,744}  \\
+Résolution angulaire $\uparrow$ & 0,204 & 0,212 & 0,158 & \textbf{0,215}  \\
+Résolution des sommets $\uparrow$ & 0,047 & 0,051 & 0,039 & \textbf{0,052}  \\
 \midrule
-\multicolumn{6}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
-Temps par graphe & 0,1 ms & 48 ms & 20 ms & \textbf{19 ms} & 45 ms \\
-Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
+\multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
+Temps par graphe & 48 ms & 20 ms & \textbf{19 ms} & 45 ms  \\
+Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \bottomrule
 \end{tabular}
 
-\vspace{0.1cm}
-\begin{minipage}{0.8\textwidth}
-\tiny\textcolor{gris}{1\,000 graphes de test de Rome, moyenne sur 6 écrans : $500\times500$, $800\times600$, $1280\times720$, $1920\times1080$, téléphone $390\times844$, portrait $1080\times1920$. Notre modèle dessine pour chaque écran (moyenne de 3 entraînements) ; les autres méthodes sont mises à l'échelle de l'écran sans déformation. Stress : \emph{scale-normalized stress} (Ahmed et al., 2026) ; (GD)$^2$ : Ahmed et al., 2020. Temps d'un graphe à la fois ($500\times500$), prétraitement compris, RTX 6000 Ada.}
-\end{minipage}
 \end{frame}
 
+%---------------------------------------------------------------------
+\begin{frame}{Ce qu'on retient}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\textcolor{vert}{\textbf{Ce qui marche}}
+\small
+\begin{itemize}
+\setlength{\itemsep}{5pt}
+\item \textbf{30\,\% de croisements en moins} que CoRe-GD, sur les 6 écrans.
+\item \textbf{0,14 arête sur un nœud} par graphe, contre environ 4 pour les autres.
+\item Meilleurs en voisinage préservé et en angle de croisement.
+\item \textbf{Un seul modèle} pour tous les écrans, 48\,ms par graphe.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textcolor{orange}{\textbf{Ce qui reste à améliorer}}
+\small
+\begin{itemize}
+\setlength{\itemsep}{5pt}
+\item Stress et uniformité des longueurs plus hauts : on ne les optimise pas, et nos feuilles sont courtes.
+\item Écran utilisé pas meilleur en moyenne : du vide reste sur un écran carré.
+\item Le rapport d'aspect de (GD)$^2$ préfère un dessin carré : il nous pénalise sur les écrans allongés.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\section{Impact environnemental}
 
 %---------------------------------------------------------------------
+\begin{frame}{Impact environnemental : ce que coûte l'entraînement}
+\small
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item Mesuré avec \textbf{codecarbon} (\texttt{src/carbon.py}), hors ligne, avec l'intensité carbone du réseau français.
+\item Sur deepeirb : un seul GPU RTX 6000 Ada (l'autre est laissé aux autres étudiants) et un processeur Xeon w7-3555.
+\end{itemize}
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Étape} & \textbf{Durée} & \textbf{Énergie} & \textbf{CO$_2$} \\
+\midrule
+1. Structure (30 epochs au plus) & 0,8\,h & 0,14\,kWh & 5,8\,g \\
+2. Lisibilité (8 epochs au plus) & 0,5\,h & 0,09\,kWh & 3,8\,g \\
+3. Distillation (4 epochs) & 1,6\,h & 0,20\,kWh & 8,2\,g \\
+\midrule
+\textbf{Un entraînement complet} & \textbf{2,9\,h} & \textbf{0,43\,kWh} & \textbf{18\,g} \\
+\textbf{Le modèle final (3 graines)} & 8,7\,h & 1,3\,kWh & 53\,g \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\parbox{0.85\textwidth}{\scriptsize\textcolor{gris}{Mesuré sur 300 pas par étape, ramené à l'étape entière. Intensité carbone : 41\,g de CO$_2$ par kWh. GPU partagé avec d'autres utilisateurs : valeurs plutôt surestimées.}}
+\end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Impact environnemental : ce que coûte un dessin}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+ & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
+\midrule
+Énergie par dessin & 7,9\,mWh & 1,1\,mWh & 1,1\,mWh & 6,5\,mWh \\
+CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.4cm}
+\raggedright
+\small \textbf{Ce qu'on a fait pour réduire le coût}
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\item \textbf{Tête séparable} : 841\,k paramètres au lieu de 17\,M, 3\,Mo de mémoire GPU au lieu de 289\,Mo.
+\item \textbf{Plus de correction au dessin} : le modèle a appris à se corriger (étape 3), 48\,ms par graphe au lieu de 158\,ms.
+\item \textbf{Un seul GPU}, de petits lots, arrêt anticipé dès que la validation ne progresse plus.
+\end{itemize}
+
+\vspace{0.1cm}
+\scriptsize\textcolor{gris}{200 graphes de test, un à la fois, prétraitement compris. Un entraînement complet consomme autant qu'environ 54\,000 dessins.}
+\end{frame}
+
 \section{Pour la suite}
 
 %---------------------------------------------------------------------
@@ -794,9 +925,6 @@ Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
 \scriptsize\textcolor{gris}{\textcolor{orange}{\faMinusSquare[regular]} en cours \quad \textcolor{bleu}{\faSquare[regular]} à faire \quad \textcolor{rouge}{\faWindowClose[regular]} essayé, rejeté}
 \end{frame}
 
-
-
-
 %---------------------------------------------------------------------
 \begin{frame}{Bonus : affiner le modèle selon nos préférences}
 \small On annote des paires de dessins (\og je préfère A à B\fg{}), on apprend un critique sur l'image (un CNN), puis on affine le modèle pour lui plaire, en le gardant proche du modèle de départ pour qu'il ne triche pas.
@@ -810,18 +938,7 @@ Paramètres & -- & 839\,k & -- & 42\,k & 930\,k \\
 \end{tikzpicture}
 \end{frame}
 
-
-%---------------------------------------------------------------------
 \appendix
-
-%---------------------------------------------------------------------
-\begin{frame}{Annexe · Les dessins, rendus en pixels}
-\centering
-\includegraphics[height=0.74\textheight]{resultats.png}
-
-\vspace{2pt}
-{\scriptsize\textcolor{gris}{Toutes les méthodes rendues par notre rasteriseur en $500 \times 500$ px (nœuds de 4 px, arêtes de 1 px), sur des graphes jamais vus.}}
-\end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Annexe · Nos règles, étape par étape}
@@ -859,26 +976,6 @@ Avant nos règles & 24,4 \\
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Annexe · Un même modèle pour tous les écrans}
-\centering
-\includegraphics[width=0.88\textwidth]{taille_variable.png}
-
-\vspace{0.2cm}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}l c c c c c c@{}}
-\toprule
-& 100$\times$100 & 500$\times$500 & 1280$\times$720 & 1920$\times$1080 & 1080$\times$1920 & 4K \\
-\midrule
-croisements & 17,8 & 17,5 & 17,2 & 17,1 & 17,3 & 17,1 \\
-écran utilisé (largeur / hauteur) & 96 / 95\,\% & 75 / 83\,\% & 74 / 88\,\% & 76 / 90\,\% & 91 / 75\,\% & 73 / 91\,\% \\
-\bottomrule
-\end{tabular}}
-
-\vspace{0.1cm}
-\scriptsize\textcolor{gris}{Modèle final, 100 graphes de test par taille, 3 graines. Toujours dans le cadre ; nœuds de 4\,px quelle que soit la taille. Les feuilles raccourcies laissent un peu de bord libre.}
-\end{frame}
-
-%---------------------------------------------------------------------
 \begin{frame}{Annexe · Ablation : se passer du stress}
 \centering
 \footnotesize
@@ -911,26 +1008,6 @@ Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
 \end{minipage}
 
 \scriptsize\textcolor{gris}{100 graphes de test, écran 1920$\times$1080, avec l'affinage d'avant la suppression des croisements.}
-\end{frame}
-
-%---------------------------------------------------------------------
-\begin{frame}{Annexe · Les formes une par une}
-\centering
-\includegraphics[width=\textwidth]{formes.png}
-
-\vspace{0.3cm}
-\small
-\begin{tabular}{@{}l c@{}}
-\toprule
-100 graphes de test, $500\times500$ & sans $\to$ avec \\
-\midrule
-nœuds alignés & 32\,\% $\to$ \textbf{87\,\%} \\
-arêtes à 0°, 45° ou 90° & 14\,\% $\to$ \textbf{55\,\%} \\
-nœuds symétriques & 15\,\% $\to$ \textbf{25\,\%} \\
-\bottomrule
-\end{tabular}
-\quad
-\textcolor{gris}{\scriptsize sans croisement en plus}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -1026,29 +1103,6 @@ Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude 
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Annexe · Pourquoi une tête séparable}
-\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
-
-\vspace{0.3cm}
-\centering
-\footnotesize
-\begin{tabular}{@{}lcc@{}}
-\toprule
- & \textbf{Tête complète} & \textbf{Tête séparable} \\
-\midrule
-Scores par nœud & 250\,000 & \textbf{1\,000} \\
-Paramètres du modèle & 17\,M & \textbf{841\,k} \\
-Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
-Temps par graphe & 18 ms & \textbf{11 ms} \\
-Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
-\bottomrule
-\end{tabular}
-
-\vspace{0.3cm}
-\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable). Mesuré sur un écran de 500$\times$500.}
-\end{frame}
-
-%---------------------------------------------------------------------
 \begin{frame}{Annexe · Arêtes courbes : du waypoint au rendu}
 \centering
 \begin{tikzpicture}[node distance=0.38cm]
@@ -1140,6 +1194,70 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 
 \vspace{0.05cm}
 \tiny\textcolor{gris}{531 graphes de validation, 1 waypoint par arête. Loss : courbes obtenues à l'affinage, pas par la tête. CPU Apple M2.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Pourquoi une tête séparable}
+\small La position est la moyenne de la carte de probabilités : $x$ ne dépend que des totaux par colonne, $y$ que des totaux par ligne. On prédit donc directement ces deux totaux.
+
+\vspace{0.3cm}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & \textbf{Tête complète} & \textbf{Tête séparable} \\
+\midrule
+Scores par nœud & 250\,000 & \textbf{1\,000} \\
+Paramètres du modèle & 17\,M & \textbf{841\,k} \\
+Mémoire GPU & 289 Mo & \textbf{3 Mo} \\
+Temps par graphe & 18 ms & \textbf{11 ms} \\
+Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,064 / 30,4 / 0,04\,\%} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable). Mesuré sur un écran de 500$\times$500.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Le calcul des mesures à l'écran}
+\scriptsize
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Mesure} & \textbf{Calcul, pour un graphe dessiné sur un écran} \\
+\midrule
+Croisements d'arêtes & nombre de paires d'arêtes qui se coupent ; les paires qui partagent un nœud ne comptent pas \\
+Nœuds superposés & part des paires de nœuds dont les disques (rayon $r = 4$\,px) se chevauchent : distance entre centres $< 2r$ \\
+Arêtes sur un nœud & nombre de paires (arête, nœud) où l'arête passe à moins de $r + 0{,}5$\,px d'un nœud qu'elle ne relie pas \\
+Écran utilisé & aire de la boîte englobante du dessin / aire de l'écran \\
+Stress normalisé & $\displaystyle \frac{1}{\#\text{paires}} \sum_{i<j} \frac{(s\, e_{ij} - d_{ij})^2}{d_{ij}^2}$, avec $e_{ij}$ la distance à l'écran, $d_{ij}$ la distance dans le graphe, et $s$ l'échelle qui minimise la somme : la taille du dessin ne compte pas (Ahmed et al., 2026) \\
+\bottomrule
+\end{tabularx}
+
+\vspace{0.3cm}
+\textcolor{gris}{Chaque mesure est calculée graphe par graphe, moyennée sur les 1\,000 graphes de test, puis sur les 6 écrans. Code : \texttt{benchmark/ecrans.py}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Le calcul des mesures de (GD)$^2$}
+\scriptsize
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Mesure} & \textbf{Calcul (Ahmed et al., 2020, section 4)} \\
+\midrule
+Longueurs d'arêtes $\downarrow$ & écart quadratique moyen des longueurs d'arêtes à leur moyenne, divisé par la moyenne \\
+Voisinage préservé $\uparrow$ & indice de Jaccard entre les voisins de chaque nœud dans le graphe et ses $k$ plus proches nœuds à l'écran, $k$ = son degré \\
+Angle de croisement $\downarrow$ & pire écart d'un angle de croisement à 90° : $\max |\theta - \pi/2| / (\pi/2)$ ; 0 sans croisement \\
+Rapport d'aspect $\uparrow$ & pire $\min(l, h) / \max(l, h)$ de la boîte englobante, sur 7 rotations du dessin \\
+Résolution angulaire $\uparrow$ & plus petit angle entre deux arêtes d'un même nœud, divisé par $2\pi$ / degré max \\
+Résolution des sommets $\uparrow$ & plus petite distance entre deux nœuds / plus grande \\
+\bottomrule
+\end{tabularx}
+
+\vspace{0.3cm}
+\textcolor{gris}{Les mêmes définitions que (SGD)$^2$, DeepGD et SmartGD sur Rome. Toutes ignorent la taille du dessin. Code : \texttt{src/evaluation.py}.}
 \end{frame}
 
 \end{document}
