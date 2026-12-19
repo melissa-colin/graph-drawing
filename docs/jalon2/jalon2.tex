@@ -149,13 +149,14 @@ CoRe-GD (ICLR 2024) & un GNN récurrent qui se recâble selon son propre dessin 
 Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531 validation (graphes connexes).
 \end{block}
 
-\vspace{0.4cm}
-\small Format PyTorch Geometric : plusieurs graphes traités en un seul batch, entraînement sur GPU.
+\vspace{0.3cm}
+\begin{block}{30\,000 graphes générés, pour l'entraînement seulement}
+\small La loss n'a pas besoin de dessins de référence : on peut ajouter autant de graphes qu'on veut. Ils ressemblent à Rome : même nombre de nœuds, 1,29 arête par nœud, autant de feuilles et de chaînes.\\
+L'entraînement voit donc \textbf{40\,000 graphes} ; la validation et le test restent ceux de Rome.
+\end{block}
 
-\vspace{0.4cm}
-\begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left] {\textcolor{orange}{\large\faLightbulb[regular]}\quad\small La loss n'a pas besoin de dessins de référence : on ajoute donc \textbf{30\,000 graphes générés} pour l'entraînement, qui ressemblent à Rome (52 nœuds en moyenne, 1,29 arête par nœud, autant de feuilles et de chaînes).};
-\end{tikzpicture}
+\vspace{0.3cm}
+\small Format PyTorch Geometric : plusieurs graphes traités en un seul batch, entraînement sur GPU.
 \end{frame}
 
 %---------------------------------------------------------------------
