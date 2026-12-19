@@ -824,17 +824,17 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \toprule
 \textbf{Étape} & \textbf{Durée} & \textbf{Énergie} & \textbf{CO$_2$} \\
 \midrule
-1. Structure (30 epochs au plus) & 0,8\,h & 0,14\,kWh & 5,8\,g \\
-2. Lisibilité (8 epochs au plus) & 0,5\,h & 0,09\,kWh & 3,8\,g \\
-3. Distillation (4 epochs) & 1,6\,h & 0,20\,kWh & 8,2\,g \\
+1. Structure (40 epochs au plus) & 1,2\,h & 0,14\,kWh & 5,7\,g \\
+2. Lisibilité (12 epochs au plus) & 0,6\,h & 0,06\,kWh & 2,7\,g \\
+3. Distillation (3 epochs) & 3,4\,h & 0,34\,kWh & 14\,g \\
 \midrule
-\textbf{Un entraînement complet} & \textbf{2,9\,h} & \textbf{0,43\,kWh} & \textbf{18\,g} \\
-\textbf{Le modèle final (3 graines)} & 8,7\,h & 1,3\,kWh & 53\,g \\
+\textbf{Un entraînement complet} & \textbf{5,2\,h} & \textbf{0,54\,kWh} & \textbf{22\,g} \\
+\textbf{Le modèle final (3 graines)} & 15,6\,h & 1,6\,kWh & 67\,g \\
 \bottomrule
 \end{tabular}
 
 \vspace{0.2cm}
-\parbox{0.85\textwidth}{\scriptsize\textcolor{gris}{Mesuré sur 300 pas par étape, ramené à l'étape entière. Intensité carbone : 41\,g de CO$_2$ par kWh. GPU partagé avec d'autres utilisateurs : valeurs plutôt surestimées.}}
+\parbox{0.85\textwidth}{\scriptsize\textcolor{gris}{Mesuré sur 200 batchs de 16 par étape, ramené aux epochs faites. 41\,g de CO$_2$ par kWh. GPU partagé : valeurs plutôt surestimées.}}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -862,7 +862,7 @@ CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
 \end{itemize}
 
 \vspace{0.1cm}
-\scriptsize\textcolor{gris}{200 graphes de test, un à la fois, prétraitement compris. Un entraînement complet consomme autant qu'environ 54\,000 dessins.}
+\scriptsize\textcolor{gris}{200 graphes de test, un à la fois, prétraitement compris. Un entraînement complet consomme autant qu'environ 68\,000 dessins.}
 \end{frame}
 
 \section{Pour la suite}
