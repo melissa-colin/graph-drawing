@@ -3,7 +3,8 @@
 - a screen of any size, drawn at random for each batch (width 100 to 3840 px, ratio 0.45 to 2.2);
 - batches of 16 and more epochs (80, 12 and 3 at most, early stopping on the 531 validation graphs of Rome).
 The best model of each step is saved after every epoch (runs/big_SEED_step.pt), so that nothing is lost if the
-job is stopped. python train_big.py SEED"""
+job is stopped. python train_big.py SEED [--freq N] [--film] (the trials: N clocks in the head, the screen size
+given again at every round)"""
 import copy, math, random, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -16,6 +17,10 @@ from data import graph_input, load_dataset, split_dataset
 from model import LayoutModel
 
 SEED = int(sys.argv[1])
+FREQ = int(sys.argv[sys.argv.index("--freq") + 1]) if "--freq" in sys.argv else 16
+FILM = "--film" in sys.argv
+CAP1 = int(sys.argv[sys.argv.index("--cap1") + 1]) if "--cap1" in sys.argv else 80  # 40 was reached while still improving
+TAG = (f"_f{FREQ}" if FREQ != 16 else "") + ("_film" if FILM else "")
 BATCH = 16
 
 
@@ -78,10 +83,10 @@ val_graphs = [gs[p.stem] for p in val_files]
 print(len(graphs), "training graphs", flush=True)
 device = "cuda"
 runs = Path("runs"); runs.mkdir(exist_ok=True)
-p1, p2, p3 = (runs / f"big_{SEED}_{k}.pt" for k in (1, 2, 3))
+p1, p2, p3 = (runs / f"big{TAG}_{SEED}_{k}.pt" for k in (1, 2, 3))
 
-model = LayoutModel(graphs[0].x.shape[1], hidden=64, width=500, height=500).to(device)
-train(model, T.PHASE_1_WEIGHTS, 80, 2e-4, 4, p1)  # 40 was reached while still improving: early stopping decides
+model = LayoutModel(graphs[0].x.shape[1], hidden=64, width=500, height=500, frequencies=FREQ, film=FILM).to(device)
+train(model, T.PHASE_1_WEIGHTS, CAP1, 2e-4, 4, p1)
 weights = T.balanced_weights(p1, T.PHASE_1_WEIGHTS, T.PHASE_2_METRICS + list(T.RULES))
 for name, factor in {**T.RULES, **T.CROSSINGS}.items():
     weights[name] *= factor

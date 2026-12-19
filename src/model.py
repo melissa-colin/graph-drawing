@@ -117,13 +117,13 @@ class LayoutModel(nn.Module):
     drawing] -> last convs -> soft-argmax head."""
 
     def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
-                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, aux_head=False):
+                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, aux_head=False, frequencies=16, film=False):
         super().__init__()
         # the arguments, saved in the checkpoints to rebuild the model (infer.load_model)
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
                            temperature=temperature, iterations=iterations, knn_k=knn_k,
                            convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor,
-                           aux_head=aux_head)
+                           aux_head=aux_head, frequencies=frequencies, film=film)
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
         wide = hidden_factor * hidden
         # + the image size (width, height), so the model knows the image it draws in: size conditioning as in
@@ -133,11 +133,16 @@ class LayoutModel(nn.Module):
         conv = GRUEdgeConv(hidden, get_mlp(2 * hidden, wide, mlp_depth, hidden))
         self.convs = nn.ModuleList([copy.deepcopy(conv) for _ in range(convs_per_iteration)])  # reused every round
         self.conv_alt = copy.deepcopy(conv)  # on the kNN edges
-        self.head = SoftArgmaxHead(hidden, margin, temperature)  # width, height: the default size only
+        self.head = SoftArgmaxHead(hidden, margin, temperature, frequencies)  # width, height: the default size only
         # an auxiliary head predicts the defects of each edge (edge_defects) from the states of its two nodes, so
         # that they encode the edges
         self.aux_head = nn.Sequential(nn.Linear(3 * hidden, wide), nn.ReLU(), nn.Linear(wide, 3)) if aux_head else None
         self.aux_prediction = None
+        # FiLM (Perez et al. 2018): the screen size gives a scale and a shift of the node states at every round,
+        # not only at the input; the last layer starts at 0, so the model starts as without it
+        self.film = nn.Sequential(nn.Linear(2, wide), nn.ReLU(), nn.Linear(wide, 2 * hidden)) if film else None
+        if film:
+            nn.init.zeros_(self.film[-1].weight); nn.init.zeros_(self.film[-1].bias)
 
     def forward(self, graph, iterations=None, width=None, height=None):
         """graph: a GraphInput or a PyG batch. iterations: number of rounds (train.py draws it at random).
@@ -148,9 +153,11 @@ class LayoutModel(nn.Module):
             else torch.zeros(graph.num_nodes, dtype=torch.long, device=graph.x.device)
         size = graph.x.new_tensor([width, height]).expand(graph.num_nodes, 2) / 1000  # in thousands of pixels
         x = self.encoder(torch.cat((graph.x, size), dim=1))
+        scale, shift = self.film(size[:1]).chunk(2, dim=-1) if self.film is not None else (0.0, 0.0)
         for _ in range((iterations or self.iterations) - 1):
             for conv in self.convs:
                 x = conv(x, edge_index)
+            x = x * (1 + scale) + shift
             with torch.no_grad():  # the intermediate drawing only picks the neighbors
                 rewired = knn_edges(self.head(x, width, height), batch, self.knn_k)
             x = self.conv_alt(x, rewired)
