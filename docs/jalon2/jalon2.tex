@@ -744,7 +744,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \centering
 \scriptsize
 \setlength{\tabcolsep}{5pt}
-\renewcommand{\arraystretch}{1.0}
+\renewcommand{\arraystretch}{0.86}
 \begin{tabular}{@{}l c c c c@{}}
 \toprule
  & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
@@ -770,6 +770,9 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \bottomrule
 \end{tabular}
 
+\vspace{0.05cm}
+\parbox{0.85\textwidth}{\centering\tiny\textcolor{gris}{Stress plus haut : attendu, on ne le considère pas comme valable pour un dessin à l'écran (il ignore sa taille, son format et ce qui se chevauche). Longueurs moins uniformes : cohérent avec un dessin qui occupe plus l'écran, et avec nos feuilles courtes.}}
+
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -777,9 +780,9 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
 \textcolor{vert}{\textbf{Ce qui marche}}
-\small
+\footnotesize
 \begin{itemize}
-\setlength{\itemsep}{5pt}
+\setlength{\itemsep}{3pt}
 \item \textbf{25\,\% de croisements en moins} que CoRe-GD, sur les 6 écrans.
 \item \textbf{0,05 arête sur un nœud} par graphe, contre 4 à 6 pour les autres.
 \item \textbf{Le plus d'écran utilisé} (65\,\%), surtout sur téléphone.
@@ -788,13 +791,14 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \end{itemize}
 \end{column}
 \begin{column}{0.48\textwidth}
-\textcolor{orange}{\textbf{Ce qui reste à améliorer}}
-\small
+\textcolor{orange}{\textbf{Moins bon, et pourquoi}}
+\footnotesize
 \begin{itemize}
-\setlength{\itemsep}{5pt}
-\item Stress et uniformité des longueurs plus hauts : on ne les optimise pas, et nos feuilles sont courtes.
-\item Sur un écran carré, du vide reste autour du dessin.
-\item Le rapport d'aspect de (GD)$^2$ préfère un dessin carré : il nous pénalise sur les écrans allongés.
+\setlength{\itemsep}{3pt}
+\item \textbf{Stress plus haut} : attendu. Il compare les distances à l'écran à celles du graphe sans rien savoir de l'écran ; on ne le considère pas comme valable pour un dessin à l'écran.
+\item \textbf{Longueurs moins uniformes} : cohérent avec un dessin qui occupe plus l'écran (il s'étire à son format), et avec nos feuilles courtes.
+\item \textbf{Rapport d'aspect} de (GD)$^2$ : il préfère un dessin carré, donc nous pénalise sur les écrans allongés.
+\item \textbf{À améliorer} : sur un écran carré, du vide reste autour du dessin.
 \end{itemize}
 \end{column}
 \end{columns}
