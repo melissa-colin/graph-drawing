@@ -113,7 +113,7 @@ CoRe-GD (ICLR 2024) & un GNN récurrent qui se recâble selon son propre dessin 
 \end{tikzpicture}
 
 \vspace{0.5cm}
-\small Sur 6 écrans : \textbf{30\,\% de croisements en moins} que CoRe-GD, et presque plus d'arêtes posées sur des nœuds, avec un seul modèle et sans retouche coûteuse.
+\small Sur 6 écrans : \textbf{25\,\% de croisements en moins} que CoRe-GD, presque plus d'arêtes posées sur des nœuds et plus d'écran utilisé, avec un seul modèle et sans retouche coûteuse.
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -154,7 +154,7 @@ Même découpage que CoRe-GD et DeepGD : 10\,000 entraînement, 1\,000 test, 531
 
 \vspace{0.4cm}
 \begin{tikzpicture}
-  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left] {\textcolor{orange}{\large\faLightbulb[regular]}\quad\small La loss n'a pas besoin de dessins de référence. On pourrait donc générer des graphes aléatoires à volonté, au lieu de dépendre de la base Rome.};
+  \node[carte,draw=orange,fill=orangeclair,text width=0.9\textwidth,align=left] {\textcolor{orange}{\large\faLightbulb[regular]}\quad\small La loss n'a pas besoin de dessins de référence : on ajoute donc \textbf{30\,000 graphes générés} pour l'entraînement, qui ressemblent à Rome (52 nœuds en moyenne, 1,29 arête par nœud, autant de feuilles et de chaînes).};
 \end{tikzpicture}
 \end{frame}
 
@@ -359,11 +359,11 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \begin{tikzpicture}[
   num/.style={circle,fill=nuit,text=white,font=\small\bfseries,inner sep=2pt},
   etape/.style={draw=trait,fill=white,rounded corners=4pt,inner sep=3pt,font=\scriptsize,align=left,text width=9.4cm}]
-  \node[etape,draw=bleu,line width=0.8pt] (e1) at (0,0) {\textbf{Structure} \hfill \textcolor{gris}{depuis zéro, 30 epochs, lr $2\cdot10^{-4}$}\\[2pt]
+  \node[etape,draw=bleu,line width=0.8pt] (e1) at (0,0) {\textbf{Structure} \hfill \textcolor{gris}{depuis zéro, 40 epochs au plus, lr $2\cdot10^{-4}$}\\[2pt]
     loss : longueur idéale + espacement + place utilisée + multi-niveaux};
-  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 8 epochs, lr $10^{-4}$}\\[2pt]
+  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e1] (e2) {\textbf{Lisibilité} \hfill \textcolor{gris}{part du modèle 1, 12 epochs au plus, lr $10^{-4}$}\\[2pt]
     loss : celle de 1 + chevauchements, angles, formes, croisements ($\times 5$), règles de nos dessins ($\times 5$), tête auxiliaire};
-  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 4 epochs, lr $10^{-4}$}\\[2pt]
+  \node[etape,draw=bleu,line width=0.8pt,below=0.45cm of e2] (e3) {\textbf{Distillation} \hfill \textcolor{gris}{part du modèle 2, 3 epochs, lr $10^{-4}$}\\[2pt]
     loss : celle de 2 + distance à son propre dessin affiné (croisements enlevés, 5 pas d'Adam)};
   \node[etape,draw=orange,dashed,line width=0.8pt,below=0.45cm of e3] (e4) {\textbf{Au dessin} \hfill \textcolor{gris}{sans apprentissage}\\[2pt]
     le modèle (12 tours), puis arêtes décollées des nœuds qu'elles frôlent, feuilles raccourcies, centrage};
@@ -375,7 +375,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \end{tikzpicture}
 
 \vspace{0.1cm}
-\parbox{0.85\textwidth}{\centering\scriptsize\textcolor{gris}{Données : les 10\,000 graphes d'entraînement de Rome, batchs de 4, un écran au hasard par batch (14 tailles, de 100$\times$100 à la 4K) ; arrêt anticipé sur la validation.}}
+\parbox{0.85\textwidth}{\centering\scriptsize\textcolor{gris}{Données : Rome (10\,000 graphes) et 30\,000 graphes générés, batchs de 16, un écran quelconque par batch (de 100 à 3\,840\,px de large).}}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -713,7 +713,7 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \begin{frame}{Comment on compare}
 \begin{itemize}
 \setlength{\itemsep}{7pt}
-\item \textbf{Méthodes} : Kamada-Kawai (classique), DeepGD et CoRe-GD (deux GNN, avec leurs poids publiés pour Rome).
+\item \textbf{Méthodes} : Kamada-Kawai (classique), DeepGD et CoRe-GD (deux GNN, \textbf{réentraînés sur les mêmes données que nous} : Rome et les 30\,000 graphes générés).
 \item \textbf{Graphes} : les 1\,000 graphes de test de Rome, jamais vus à l'entraînement (même découpage que DeepGD et CoRe-GD).
 \item \textbf{Écrans} : 6 formats, carré, 4:3, 16:9, Full HD, téléphone et portrait. Notre modèle dessine pour chaque écran ; les autres donnent des coordonnées qu'on met à l'échelle de l'écran \textbf{sans les déformer}.
 \item \textbf{Mesures} : à l'écran (croisements, chevauchements, arêtes sur un nœud, écran utilisé), le stress, et les 6 mesures de (GD)$^2$ reprises par DeepGD et SmartGD.
@@ -750,19 +750,19 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
  & \textbf{Notre modèle} & \textbf{Kamada-Kawai} & \textbf{DeepGD} & \textbf{CoRe-GD} \\
 \midrule
 \multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
-Croisements d'arêtes $\downarrow$ & \textbf{20,5} & 30,0 & 30,1 & 29,0  \\
-Nœuds superposés $\downarrow$ & \textbf{0,001\,\%} & \textbf{0,001\,\%} & 0,012\,\% & \textbf{0,001\,\%}  \\
-Arêtes sur un nœud $\downarrow$ & \textbf{0,14} & 3,95 & 5,57 & 4,06  \\
-Écran utilisé $\uparrow$ & 60\,\% & 61\,\% & \textbf{63\,\%} & 59\,\%  \\
-Stress normalisé $\downarrow$ & 0,116 & 0,062 & 0,060 & \textbf{0,059}  \\
+Croisements d'arêtes $\downarrow$ & \textbf{22,2} & 30,0 & 30,7 & 29,7  \\
+Nœuds superposés $\downarrow$ & \textbf{0,000\,\%} & 0,001\,\% & 0,019\,\% & 0,007\,\%  \\
+Arêtes sur un nœud $\downarrow$ & \textbf{0,05} & 3,95 & 6,55 & 5,03  \\
+Écran utilisé $\uparrow$ & \textbf{65\,\%} & 61\,\% & 59\,\% & 61\,\%  \\
+Stress normalisé $\downarrow$ & 0,109 & 0,062 & \textbf{0,061} & 0,062  \\
 \midrule
 \multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
-Longueurs d'arêtes $\downarrow$ & 0,431 & 0,168 & 0,190 & \textbf{0,163}  \\
-Voisinage préservé $\uparrow$ & \textbf{0,463} & 0,414 & 0,427 & 0,427  \\
-Angle de croisement $\downarrow$ & \textbf{0,509} & 0,581 & 0,611 & 0,557  \\
-Rapport d'aspect $\uparrow$ & 0,697 & 0,736 & 0,738 & \textbf{0,744}  \\
-Résolution angulaire $\uparrow$ & 0,204 & 0,212 & 0,158 & \textbf{0,215}  \\
-Résolution des sommets $\uparrow$ & 0,047 & 0,051 & 0,039 & \textbf{0,052}  \\
+Longueurs d'arêtes $\downarrow$ & 0,397 & \textbf{0,168} & 0,212 & 0,173  \\
+Voisinage préservé $\uparrow$ & \textbf{0,448} & 0,414 & 0,426 & 0,424  \\
+Angle de croisement $\downarrow$ & \textbf{0,494} & 0,581 & 0,628 & 0,572  \\
+Rapport d'aspect $\uparrow$ & 0,685 & \textbf{0,736} & 0,729 & 0,725  \\
+Résolution angulaire $\uparrow$ & \textbf{0,220} & 0,212 & 0,134 & 0,186  \\
+Résolution des sommets $\uparrow$ & 0,049 & \textbf{0,051} & 0,033 & 0,044  \\
 \midrule
 \multicolumn{5}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
 Temps par graphe & 48 ms & 20 ms & \textbf{19 ms} & 45 ms  \\
@@ -780,8 +780,9 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \small
 \begin{itemize}
 \setlength{\itemsep}{5pt}
-\item \textbf{30\,\% de croisements en moins} que CoRe-GD, sur les 6 écrans.
-\item \textbf{0,14 arête sur un nœud} par graphe, contre environ 4 pour les autres.
+\item \textbf{25\,\% de croisements en moins} que CoRe-GD, sur les 6 écrans.
+\item \textbf{0,05 arête sur un nœud} par graphe, contre 4 à 6 pour les autres.
+\item \textbf{Le plus d'écran utilisé} (65\,\%), surtout sur téléphone.
 \item Meilleurs en voisinage préservé et en angle de croisement.
 \item \textbf{Un seul modèle} pour tous les écrans, 48\,ms par graphe.
 \end{itemize}
@@ -792,7 +793,7 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k  \\
 \begin{itemize}
 \setlength{\itemsep}{5pt}
 \item Stress et uniformité des longueurs plus hauts : on ne les optimise pas, et nos feuilles sont courtes.
-\item Écran utilisé pas meilleur en moyenne : du vide reste sur un écran carré.
+\item Sur un écran carré, du vide reste autour du dessin.
 \item Le rapport d'aspect de (GD)$^2$ préfère un dessin carré : il nous pénalise sur les écrans allongés.
 \end{itemize}
 \end{column}
