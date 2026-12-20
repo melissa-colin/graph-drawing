@@ -744,36 +744,36 @@ Dessins provisoires d'un graphe de 41 nœuds jamais vu à l'entraînement.
 \begin{frame}{Résultats : toutes les mesures, sur 6 écrans}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{3pt}
 \renewcommand{\arraystretch}{0.82}
-\begin{tabular}{@{}l c cc cc cc@{}}
+\begin{tabular}{@{}l cc cc cc cc@{}}
 \toprule
- & \textbf{Notre} & \multicolumn{2}{c}{\textbf{Kamada-Kawai}} & \multicolumn{2}{c}{\textbf{DeepGD}} & \multicolumn{2}{c}{\textbf{CoRe-GD}} \\
- & \textbf{modèle} & & \textcolor{orange}{\faWrench} & & \textcolor{orange}{\faWrench} & & \textcolor{orange}{\faWrench} \\
+ & \multicolumn{2}{c}{\textbf{Notre modèle}} & \multicolumn{2}{c}{\textbf{Kamada-Kawai}} & \multicolumn{2}{c}{\textbf{DeepGD}} & \multicolumn{2}{c}{\textbf{CoRe-GD}} \\
+ & & \textcolor{orange}{\faWrench} & & \textcolor{orange}{\faWrench} & & \textcolor{orange}{\faWrench} & & \textcolor{orange}{\faWrench} \\
 \midrule
-\multicolumn{8}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
-Croisements d'arêtes $\downarrow$ & \textbf{22,2} & 30,0 & 28,5 & 30,7 & 29,3 & 29,6 & 28,2 \\
-Nœuds superposés $\downarrow$ & \textbf{0,000\,\%} & 0,001\,\% & \textbf{0,000\,\%} & 0,021\,\% & 0,013\,\% & 0,004\,\% & 0,002\,\% \\
-Arêtes sur un nœud $\downarrow$ & \textbf{0,05} & 3,95 & 0,14 & 6,57 & 1,16 & 4,62 & 0,42 \\
-Écran utilisé $\uparrow$ & 65\,\% & 61\,\% & \textbf{79\,\%} & 59\,\% & \textbf{79\,\%} & 62\,\% & \textbf{79\,\%} \\
-Stress normalisé $\downarrow$ & 0,109 & 0,062 & 0,103 & 0,061 & 0,104 & \textbf{0,060} & 0,100 \\
+\multicolumn{9}{@{}l}{\textcolor{gris}{\textit{Mesures à l'écran}}} \\
+Croisements d'arêtes $\downarrow$ & 22,6 & \textbf{22,2} & 30,0 & 28,5 & 30,7 & 29,3 & 29,6 & 28,2 \\
+Nœuds superposés $\downarrow$ & \textbf{0,000\,\%} & \textbf{0,000\,\%} & 0,001\,\% & \textbf{0,000\,\%} & 0,021\,\% & 0,013\,\% & 0,004\,\% & 0,002\,\% \\
+Arêtes sur un nœud $\downarrow$ & 2,22 & \textbf{0,05} & 3,95 & 0,14 & 6,57 & 1,16 & 4,62 & 0,42 \\
+Écran utilisé $\uparrow$ & 73\,\% & 65\,\% & 61\,\% & \textbf{79\,\%} & 59\,\% & \textbf{79\,\%} & 62\,\% & \textbf{79\,\%} \\
+Stress normalisé $\downarrow$ & 0,102 & 0,109 & 0,062 & 0,103 & 0,061 & 0,104 & \textbf{0,060} & 0,100 \\
 \midrule
-\multicolumn{8}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
-Longueurs d'arêtes $\downarrow$ & 0,397 & 0,168 & 0,363 & 0,212 & 0,388 & \textbf{0,164} & 0,356 \\
-Voisinage préservé $\uparrow$ & \textbf{0,448} & 0,414 & 0,387 & 0,426 & 0,392 & 0,420 & 0,392 \\
-Angle de croisement $\downarrow$ & \textbf{0,494} & 0,581 & 0,614 & 0,627 & 0,644 & 0,567 & 0,599 \\
-Rapport d'aspect $\uparrow$ & 0,685 & \textbf{0,736} & 0,590 & 0,729 & 0,586 & 0,731 & 0,581 \\
-Résolution angulaire $\uparrow$ & \textbf{0,220} & 0,212 & 0,202 & 0,132 & 0,144 & 0,194 & 0,192 \\
-Résolution des sommets $\uparrow$ & 0,049 & \textbf{0,051} & 0,036 & 0,033 & 0,027 & 0,047 & 0,034 \\
+\multicolumn{9}{@{}l}{\textcolor{gris}{\textit{Mesures de la littérature, (GD)$^2$}}} \\
+Longueurs d'arêtes $\downarrow$ & 0,294 & 0,397 & 0,168 & 0,363 & 0,212 & 0,388 & \textbf{0,164} & 0,356 \\
+Voisinage préservé $\uparrow$ & 0,438 & \textbf{0,448} & 0,414 & 0,387 & 0,426 & 0,392 & 0,420 & 0,392 \\
+Angle de croisement $\downarrow$ & 0,508 & \textbf{0,494} & 0,581 & 0,614 & 0,627 & 0,644 & 0,567 & 0,599 \\
+Rapport d'aspect $\uparrow$ & 0,661 & 0,685 & \textbf{0,736} & 0,590 & 0,729 & 0,586 & 0,731 & 0,581 \\
+Résolution angulaire $\uparrow$ & 0,190 & \textbf{0,220} & 0,212 & 0,202 & 0,132 & 0,144 & 0,194 & 0,192 \\
+Résolution des sommets $\uparrow$ & \textbf{0,064} & 0,049 & 0,051 & 0,036 & 0,033 & 0,027 & 0,047 & 0,034 \\
 \midrule
-\multicolumn{8}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
-Temps par graphe & 48 ms & 20 ms & -- & \textbf{19 ms} & -- & 45 ms & -- \\
-Paramètres & 839\,k & -- & -- & 42\,k & -- & 930\,k & -- \\
+\multicolumn{9}{@{}l}{\textcolor{gris}{\textit{Coût}}} \\
+Temps par graphe & -- & 48 ms & 20 ms & -- & \textbf{19 ms} & -- & 45 ms & -- \\
+Paramètres & 839\,k & 839\,k & -- & -- & 42\,k & -- & 930\,k & -- \\
 \bottomrule
 \end{tabular}
 
 \vspace{0.05cm}
-\parbox{0.9\textwidth}{\centering\tiny\textcolor{gris}{\textcolor{orange}{\faWrench} : étirée pour remplir l'écran, puis nos retouches de l'étape 4. Stress : non valable pour un dessin à l'écran. Longueurs moins uniformes : notre dessin occupe plus l'écran.}}
+\parbox{0.9\textwidth}{\centering\tiny\textcolor{gris}{\textcolor{orange}{\faWrench} : avec nos retouches de l'étape 4 (les autres méthodes sont d'abord étirées pour remplir l'écran). Stress : non valable pour un dessin à l'écran. Longueurs moins uniformes : notre dessin occupe plus l'écran.}}
 
 \end{frame}
 
