@@ -778,6 +778,45 @@ Paramètres & 839\,k & 839\,k & -- & -- & 42\,k & 42\,k & 930\,k & 930\,k \\
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Résultats : sur d'autres graphes que Rome}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}l cc cc cc cc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Notre modèle}} & \multicolumn{2}{c}{\textbf{Kamada-Kawai}} & \multicolumn{2}{c}{\textbf{DeepGD}} & \multicolumn{2}{c}{\textbf{CoRe-GD}} \\
+ & crois. & sur nœud & crois. & sur nœud & crois. & sur nœud & crois. & sur nœud \\
+\midrule
+North (1\,277 graphes réels) & \textbf{33} & \textbf{1,1} & 44 & 2,5 & 51 & 7,9 & 41 & 3,4 \\
+\midrule
+Comme Rome, 250 nœuds & 108 & \textbf{2,3} & 113 & 26 & 149 & 78 & \textbf{104} & 28 \\
+Comme Rome, 500 nœuds & 468 & \textbf{68} & 311 & 114 & 1\,197 & 750 & \textbf{269} & 134 \\
+Comme Rome, 1\,000 nœuds & 2\,453 & 781 & -- & -- & 17\,270 & 7\,911 & \textbf{726} & \textbf{629} \\
+\midrule
+Triangulations, 250 nœuds & \textbf{387} & \textbf{23} & 715 & 56 & 775 & 86 & 663 & 64 \\
+Triangulations, 500 nœuds & 3\,881 & 717 & 1\,949 & \textbf{232} & 2\,152 & 360 & \textbf{1\,706} & 239 \\
+Triangulations, 1\,000 nœuds & 27\,376 & 6\,618 & -- & -- & 6\,487 & 1\,603 & \textbf{4\,201} & \textbf{870} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\footnotesize
+\textcolor{vert}{\textbf{Ça tient}} : sur des graphes réels jamais vus (North), et jusqu'à 250 nœuds, plus de deux fois nos plus grands graphes d'entraînement.
+\end{column}
+\begin{column}{0.45\textwidth}
+\footnotesize
+\textcolor{orange}{\textbf{Ça casse}} à partir de 500 nœuds : on n'a appris que sur des graphes de 110 nœuds au plus. Prochaine étape : entraîner aussi sur de grands graphes.
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\parbox{0.9\textwidth}{\centering\tiny\textcolor{gris}{Croisements et arêtes sur un nœud, par graphe. North : 6 écrans, 32 nœuds en moyenne ; graphes générés : 30 par taille, écrans 1280$\times$720, 1920$\times$1080 et 3840$\times$2160. Notre modèle avec ses retouches, les autres mis à l'échelle de l'écran. Kamada-Kawai trop lent au-delà de 500 nœuds.}}
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{Ce qu'on retient}
 \begin{columns}[T]
 \begin{column}{0.48\textwidth}
@@ -1224,6 +1263,45 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 
 \vspace{0.3cm}
 \scriptsize\textcolor{gris}{Même ensemble de positions possibles. Qualité comparée à temps de calcul égal (stress seul, 15 epochs pour la tête complète, 30 au plus pour la séparable). Mesuré sur un écran de 500$\times$500.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annexe · Essais sur la tête : nombre d'horloges et FiLM}
+\footnotesize
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \textbf{Horloges} : 8 ou 32 paires sinus/cosinus au lieu de 16 pour coder la coordonnée d'une colonne.
+\item \textbf{FiLM} : la taille de l'écran redonnée à chaque tour, pas seulement à l'entrée.
+\end{itemize}
+
+\vspace{0.05cm}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+ & \textbf{8 horloges} & \textbf{16 horloges} & \textbf{32 horloges} & \textbf{16 + FiLM} \\
+\midrule
+Croisements d'arêtes $\downarrow$ & 22,7 & 21,3 & \textbf{20,2} & 23,5 \\
+Arêtes sur un nœud $\downarrow$ & 0,067 & \textbf{0,044} & \textbf{0,044} & 0,377 \\
+Écran utilisé $\uparrow$ & 67\,\% & 68\,\% & \textbf{69\,\%} & \textbf{69\,\%} \\
+Stress normalisé $\downarrow$ & 0,108 & \textbf{0,107} & 0,112 & 0,120 \\
+Longueurs d'arêtes $\downarrow$ & 0,401 & \textbf{0,397} & 0,418 & 0,437 \\
+Voisinage préservé $\uparrow$ & 0,453 & 0,458 & \textbf{0,467} & 0,433 \\
+Angle de croisement $\downarrow$ & 0,505 & \textbf{0,485} & 0,490 & 0,504 \\
+Résolution angulaire $\uparrow$ & 0,222 & \textbf{0,227} & 0,218 & 0,189 \\
+Paramètres & 837\,k & 839\,k & 843\,k & 873\,k \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.1cm}
+\raggedright\footnotesize
+\textcolor{vert}{\textbf{32 horloges}} : 5\,\% de croisements en moins, sur chacun des 6 écrans, pour 4\,k paramètres de plus. \\
+\textcolor{orange}{\textbf{8 horloges et FiLM}} : plus de croisements et d'arêtes sur un nœud (FiLM : 8 fois plus).
+
+\vspace{0.1cm}
+\centering\tiny\textcolor{gris}{Même gros entraînement, une seule graine (graine 0) pour chaque essai ; moyenne sur les 1\,000 graphes de test de Rome et les 6 écrans, avec les retouches.}
 \end{frame}
 
 %---------------------------------------------------------------------
