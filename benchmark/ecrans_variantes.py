@@ -12,7 +12,7 @@ __file__ = sys.argv[0]
 exec(compile(src, "compare.py", "exec"))
 
 SCREENS = [(500, 500), (800, 600), (1280, 720), (1920, 1080), (390, 844), (1080, 1920)]
-TRIALS = {"16 horloges": "big_0", "8 horloges": "big_f8_0", "32 horloges": "big_f32_0", "FiLM": "big_film_0"}
+TRIALS = {"16 horloges": "big_0", "8 horloges": "big_f8_0", "32 horloges": "big_f32_0", "FiLM": "big_film2_0"}
 MODELS = {k: load_model(Path(f"runs/{v}_3.pt")) for k, v in TRIALS.items()}
 def fit(X, W, H, m=4.0):
     X = X.float().cpu(); X = X - (X.max(0).values + X.min(0).values) / 2

@@ -20,7 +20,7 @@ SEED = int(sys.argv[1])
 FREQ = int(sys.argv[sys.argv.index("--freq") + 1]) if "--freq" in sys.argv else 16
 FILM = "--film" in sys.argv
 CAP1 = int(sys.argv[sys.argv.index("--cap1") + 1]) if "--cap1" in sys.argv else 80  # 40 was reached while still improving
-TAG = (f"_f{FREQ}" if FREQ != 16 else "") + ("_film" if FILM else "")
+TAG = (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")  # _film: the first FiLM, which piled up
 BATCH = 16
 
 

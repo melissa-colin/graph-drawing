@@ -9,6 +9,7 @@ import math
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch_geometric.nn import MessagePassing
 from torch_geometric.utils import to_undirected
 
@@ -139,7 +140,9 @@ class LayoutModel(nn.Module):
         self.aux_head = nn.Sequential(nn.Linear(3 * hidden, wide), nn.ReLU(), nn.Linear(wide, 3)) if aux_head else None
         self.aux_prediction = None
         # FiLM (Perez et al. 2018): the screen size gives a scale and a shift of the node states at every round,
-        # not only at the input; the last layer starts at 0, so the model starts as without it
+        # not only at the input. Residual, on the normalized states and bounded (tanh), so that it cannot pile up
+        # over the rounds (x * (1 + scale) each round grew some states 450 000 times); the last layer starts at 0,
+        # so the model starts as without it
         self.film = nn.Sequential(nn.Linear(2, wide), nn.ReLU(), nn.Linear(wide, 2 * hidden)) if film else None
         if film:
             nn.init.zeros_(self.film[-1].weight); nn.init.zeros_(self.film[-1].bias)
@@ -153,11 +156,12 @@ class LayoutModel(nn.Module):
             else torch.zeros(graph.num_nodes, dtype=torch.long, device=graph.x.device)
         size = graph.x.new_tensor([width, height]).expand(graph.num_nodes, 2) / 1000  # in thousands of pixels
         x = self.encoder(torch.cat((graph.x, size), dim=1))
-        scale, shift = self.film(size[:1]).chunk(2, dim=-1) if self.film is not None else (0.0, 0.0)
+        scale, shift = self.film(size[:1]).chunk(2, dim=-1) if self.film is not None else (None, None)
         for _ in range((iterations or self.iterations) - 1):
             for conv in self.convs:
                 x = conv(x, edge_index)
-            x = x * (1 + scale) + shift
+            if self.film is not None:
+                x = x + scale.tanh() * F.layer_norm(x, x.shape[-1:]) + shift.tanh()
             with torch.no_grad():  # the intermediate drawing only picks the neighbors
                 rewired = knn_edges(self.head(x, width, height), batch, self.knn_k)
             x = self.conv_alt(x, rewired)
