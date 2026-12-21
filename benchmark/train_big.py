@@ -27,7 +27,8 @@ CAP2 = int(sys.argv[sys.argv.index("--cap2") + 1]) if "--cap2" in sys.argv else 
 CAP3 = int(sys.argv[sys.argv.index("--cap3") + 1]) if "--cap3" in sys.argv else 3
 REF_NODES = 50  # about the size of a graph of Rome
 NODES = 1000  # at most per batch with the large graphs (the pair masks of the losses grow as the square)
-TAG = ("_large2" if LARGE else "")  # _large: the first run, without the scaling to the size + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")  # _film: the first FiLM, which piled up
+# _large: the first run with the large graphs, without the scaling to the size; _film: the first FiLM, which piled up
+TAG = ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
 BATCH = 16
 
 
