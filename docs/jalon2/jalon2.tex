@@ -1283,14 +1283,14 @@ Stress / croisements / nœuds superposés & 0,065 / 30,5 / 0,06\,\% & \textbf{0,
 \toprule
  & \textbf{8 horloges} & \textbf{16 horloges} & \textbf{32 horloges} & \textbf{16 + FiLM} \\
 \midrule
-Croisements d'arêtes $\downarrow$ & 22,7 & 21,3 & \textbf{20,2} & 23,5 \\
-Arêtes sur un nœud $\downarrow$ & 0,067 & \textbf{0,044} & \textbf{0,044} & 0,377 \\
-Écran utilisé $\uparrow$ & 67\,\% & 68\,\% & \textbf{69\,\%} & \textbf{69\,\%} \\
-Stress normalisé $\downarrow$ & 0,108 & \textbf{0,107} & 0,112 & 0,120 \\
-Longueurs d'arêtes $\downarrow$ & 0,401 & \textbf{0,397} & 0,418 & 0,437 \\
-Voisinage préservé $\uparrow$ & 0,453 & 0,458 & \textbf{0,467} & 0,433 \\
-Angle de croisement $\downarrow$ & 0,505 & \textbf{0,485} & 0,490 & 0,504 \\
-Résolution angulaire $\uparrow$ & 0,222 & \textbf{0,227} & 0,218 & 0,189 \\
+Croisements d'arêtes $\downarrow$ & 22,7 & 21,3 & \textbf{20,2} & 21,1 \\
+Arêtes sur un nœud $\downarrow$ & 0,067 & \textbf{0,044} & \textbf{0,044} & 0,106 \\
+Écran utilisé $\uparrow$ & 67\,\% & 68\,\% & \textbf{69\,\%} & 66\,\% \\
+Stress normalisé $\downarrow$ & 0,108 & \textbf{0,107} & 0,112 & 0,113 \\
+Longueurs d'arêtes $\downarrow$ & 0,401 & \textbf{0,397} & 0,418 & 0,409 \\
+Voisinage préservé $\uparrow$ & 0,453 & 0,458 & \textbf{0,467} & 0,442 \\
+Angle de croisement $\downarrow$ & 0,505 & \textbf{0,485} & 0,490 & 0,496 \\
+Résolution angulaire $\uparrow$ & 0,222 & \textbf{0,227} & 0,218 & 0,207 \\
 Paramètres & 837\,k & 839\,k & 843\,k & 873\,k \\
 \bottomrule
 \end{tabular}
@@ -1298,7 +1298,8 @@ Paramètres & 837\,k & 839\,k & 843\,k & 873\,k \\
 \vspace{0.1cm}
 \raggedright\footnotesize
 \textcolor{vert}{\textbf{32 horloges}} : 5\,\% de croisements en moins, sur chacun des 6 écrans, pour 4\,k paramètres de plus. \\
-\textcolor{orange}{\textbf{8 horloges et FiLM}} : plus de croisements et d'arêtes sur un nœud (FiLM : 8 fois plus).
+\textcolor{orange}{\textbf{8 horloges}} : plus de croisements, sur chacun des 6 écrans. \\
+\textcolor{gris}{\textbf{FiLM}} : autant de croisements, 2,4 fois plus d'arêtes sur un nœud : pas de gain.
 
 \vspace{0.1cm}
 \centering\tiny\textcolor{gris}{Même gros entraînement, une seule graine (graine 0) pour chaque essai ; moyenne sur les 1\,000 graphes de test de Rome et les 6 écrans, avec les retouches.}
