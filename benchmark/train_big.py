@@ -7,7 +7,7 @@ job is stopped. python train_big.py SEED [--freq N] [--film] (the trials: N cloc
 given again at every round) [--large large.pt] (+ the large graphs of gen_large.py, 100 to 1000 nodes: batches of at
 most 1000 nodes, a screen big enough for the largest graph of the batch, the loss of a batch scaled to the size of its
 graphs, and early stopping on Rome + the large validation graphs, each relative to its first epoch)
-[--edge K] (the edge lengths weigh K times more in steps 2 and 3) [--from1 path] (start from a step 1 already trained)"""
+[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--from1 path] (start from a step 1 already trained)"""
 import copy, math, random, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -27,11 +27,12 @@ LARGE = Path(sys.argv[sys.argv.index("--large") + 1]) if "--large" in sys.argv e
 CAP2 = int(sys.argv[sys.argv.index("--cap2") + 1]) if "--cap2" in sys.argv else 12
 CAP3 = int(sys.argv[sys.argv.index("--cap3") + 1]) if "--cap3" in sys.argv else 3
 EDGE = float(sys.argv[sys.argv.index("--edge") + 1]) if "--edge" in sys.argv else 1.0  # edge_lengths x EDGE in steps 2-3
+SPACE = float(sys.argv[sys.argv.index("--space") + 1]) if "--space" in sys.argv else 1.0  # space_usage x SPACE in steps 2-3
 FROM1 = Path(sys.argv[sys.argv.index("--from1") + 1]) if "--from1" in sys.argv else None  # a step 1 already trained
 REF_NODES = 50  # about the size of a graph of Rome
 NODES = 1000  # at most per batch with the large graphs (the pair masks of the losses grow as the square)
 # _large: the first run with the large graphs, without the scaling to the size; _film: the first FiLM, which piled up
-TAG = (f"_e{EDGE:g}" if EDGE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
+TAG = (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
 BATCH = 16
 
 
@@ -156,6 +157,7 @@ weights = T.balanced_weights(p1, T.PHASE_1_WEIGHTS, T.PHASE_2_METRICS + list(T.R
 for name, factor in {**T.RULES, **T.CROSSINGS}.items():
     weights[name] *= factor
 weights["edge_lengths"] *= EDGE
+weights["space_usage"] *= SPACE
 checkpoint = torch.load(p1, map_location="cpu")
 model = LayoutModel(**{**checkpoint["config"], "aux_head": True})
 model.load_state_dict(checkpoint["state_dict"], strict=False)
