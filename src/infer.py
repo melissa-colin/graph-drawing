@@ -1,5 +1,5 @@
 """Draw a graph in an image of any size: the model, then the edges taken off the nodes they graze, then the
-leaves shortened, then the drawing centred.
+leaves shortened, then the drawing centred and enlarged to the frame.
 
     python src/infer.py runs/model.pt graph.graphml out.png --width 1920 --height 1080   (also writes out.json)
 """
