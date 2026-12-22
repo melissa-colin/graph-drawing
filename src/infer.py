@@ -118,16 +118,31 @@ def center(layout, graph):
     return Layout(pos + shift[index], layout.width, layout.height)
 
 
+def fill(layout, graph):
+    """Each centred drawing enlarged by one factor (its shape kept) until it touches the frame: the shortened leaves
+    and the model leave it smaller than the screen (about 68 % of the screen used instead of 79 % on Rome). A uniform
+    scale changes no crossing and no ratio of lengths or angles, and only moves nodes and edges apart."""
+    pos = layout.positions
+    index, num_graphs = node_graph(graph, pos.device)
+    m = frame_margin(layout.width, layout.height)
+    middle = pos.new_tensor([layout.width / 2, layout.height / 2])
+    factor = torch.stack([(size / 2 - m) / (torch.maximum(per_graph(pos[:, k], index, num_graphs, "amax") - size / 2,
+                                                             size / 2 - per_graph(pos[:, k], index, num_graphs, "amin"))).clamp_min(1e-9)
+                          for k, size in ((0, layout.width), (1, layout.height))], dim=1).amin(dim=1).clamp_min(1.0)
+    return Layout(middle + (pos - middle) * factor[index, None], layout.width, layout.height)
+
+
 def draw(model, graph, rounds=ROUNDS, width=None, height=None):
-    """The model, then the edges taken off the nodes, the leaves shortened and the drawing centred. A single graph
-    is done on the CPU: its tensors are tiny, and on a GPU launching many small operations costs more."""
+    """The model, then the edges taken off the nodes, the leaves shortened, the drawing centred and enlarged to the
+    frame. A single graph is done on the CPU: its tensors are tiny, and on a GPU launching many small operations
+    costs more."""
     with torch.no_grad():
         layout = model(graph, rounds, width, height)
     if getattr(graph, "batch", None) is None:
         device = layout.positions.device
         layout, graph = layout.to("cpu"), graph.cpu()
-        return center(shorten_leaves(unstick(layout, graph), graph), graph).to(device)
-    return center(shorten_leaves(unstick(layout, graph), graph), graph)
+        return fill(center(shorten_leaves(unstick(layout, graph), graph), graph), graph).to(device)
+    return fill(center(shorten_leaves(unstick(layout, graph), graph), graph), graph)
 
 
 if __name__ == "__main__":
