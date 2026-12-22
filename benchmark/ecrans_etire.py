@@ -33,9 +33,9 @@ def stretch(X, W, H, m=4.0):  # width and height scaled apart: the drawing fills
 
 
 def retouch(P, h, W, H):  # our retouches after the model, as in src/infer.py draw
-    from infer import center, shorten_leaves, unstick
+    from infer import center, fill, shorten_leaves, unstick
     lay = Layout(P.float(), W, H)
-    return center(shorten_leaves(unstick(lay, h), h), h).positions
+    return fill(center(shorten_leaves(unstick(lay, h), h), h), h).positions
 
 
 def edges_on_nodes(P, g, reach=R + 0.5):   # (edge, node) pairs: the edge passes over a node it does not touch
