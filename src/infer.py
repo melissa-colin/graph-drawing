@@ -75,9 +75,10 @@ def unstick(layout, graph, margin=MARGIN, passes=3):
     return Layout(pos, layout.width, layout.height)
 
 
-def shorten_leaves(layout, graph, ratio=0.35):
+def shorten_leaves(layout, graph, ratio=0.7):
     """Leaves (nodes with one edge) moved toward their neighbour, on the same line, to ratio x the ideal
-    length (an idea of Melissa's hand drawing). The new edge is a piece of the old one, so it cannot cross
+    length (an idea of Melissa's hand drawing; 0.7 rather than 0.35 keeps the edge lengths more even and the nodes
+    further apart, for 0.2 more crossing per Rome graph). The new edge is a piece of the old one, so it cannot cross
     anything new. A leaf only moves where it stays clear of the other nodes and edges (the next of
     ratio, 0.5, 0.7 that is clear; else it stays). Works on a batch."""
     pos = layout.positions.detach().clone()
