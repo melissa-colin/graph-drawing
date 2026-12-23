@@ -41,6 +41,7 @@ AUX_WEIGHT = 0.1  # weight of the auxiliary loss
 # phase 3: weight of the distance to the refined drawing, in ideal edge lengths squared (about 30 % of the loss), and
 # its epochs (3 seeds, 1000 Rome test graphs: 22.7 -> 20.6 crossings)
 DISTILL = 5
+DISTILL_RETOUCH = False  # True: the target also gets the retouches of the drawing (infer.draw), so the model learns them
 DISTILL_EPOCHS = 4
 # the refinement that phase 3 imitates: crossing removal (uncross), then a few Adam steps on the terms of the loss
 # that fix local defects, with nodes kept away from the edges that do not touch them (metrics.node_edge_gap)
@@ -142,10 +143,14 @@ def refine(layout, graph, weights, steps=STEPS, lr=1.0):
 
 def distill_loss(layout, batch, weights):
     """Mean over the nodes of (distance to the refined drawing / ideal edge length)^2; the refined drawing is
-    the drawing itself refined (untangle, then refine), without gradient."""
+    the drawing itself refined (untangle, then refine, then the retouches if DISTILL_RETOUCH), without gradient."""
     with torch.no_grad():
         local = {k: v for k, v in {**weights, "node_edge_gap": NODE_EDGE_GAP}.items() if k in LOCAL_TERMS}
-        target = refine(untangle(layout, batch), batch, local, STEPS).positions
+        target = refine(untangle(layout, batch), batch, local, STEPS)
+        if DISTILL_RETOUCH:
+            from infer import center, fill, shorten_leaves, unstick
+            target = fill(center(shorten_leaves(unstick(target, batch), batch), batch), batch)
+        target = target.positions
     index, num_graphs = node_graph(batch, layout.positions.device)
     ell = ideal_length(layout, batch, index, num_graphs, layout.positions)[index]
     return (((layout.positions - target).norm(dim=1) / ell) ** 2).mean()

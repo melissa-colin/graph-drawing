@@ -7,7 +7,7 @@ job is stopped. python train_big.py SEED [--freq N] [--film] (the trials: N cloc
 given again at every round) [--large large.pt] (+ the large graphs of gen_large.py, 100 to 1000 nodes: batches of at
 most 1000 nodes, a screen big enough for the largest graph of the batch, the loss of a batch scaled to the size of its
 graphs, and early stopping on Rome + the large validation graphs, each relative to its first epoch)
-[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--space-lin] (the unused screen counted without the square) [--from1 path] (start from a step 1 already trained)"""
+[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--space-lin] (the unused screen counted without the square) [--from1 path] (start from a step 1 already trained) [--from2 path] (step 3 only) [--distill-retouch] (step 3 also learns the retouches)"""
 import copy, math, random, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -30,11 +30,13 @@ CAP3 = int(sys.argv[sys.argv.index("--cap3") + 1]) if "--cap3" in sys.argv else 
 EDGE = float(sys.argv[sys.argv.index("--edge") + 1]) if "--edge" in sys.argv else 1.0  # edge_lengths x EDGE in steps 2-3
 SPACE = float(sys.argv[sys.argv.index("--space") + 1]) if "--space" in sys.argv else 1.0  # space_usage x SPACE in steps 2-3
 LINEAR = "--space-lin" in sys.argv  # space_usage without the square (metrics.SPACE_POWER = 1), in all the steps
+FROM2 = Path(sys.argv[sys.argv.index("--from2") + 1]) if "--from2" in sys.argv else None  # a step 2 already trained: step 3 only
+RETOUCH = "--distill-retouch" in sys.argv  # step 3 also learns the retouches of the drawing (train.DISTILL_RETOUCH)
 FROM1 = Path(sys.argv[sys.argv.index("--from1") + 1]) if "--from1" in sys.argv else None  # a step 1 already trained
 REF_NODES = 50  # about the size of a graph of Rome
 NODES = 1000  # at most per batch with the large graphs (the pair masks of the losses grow as the square)
 # _large: the first run with the large graphs, without the scaling to the size; _film: the first FiLM, which piled up
-TAG = ("_lin" if LINEAR else "") + (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
+TAG = ("_dr" if RETOUCH else "") + ("_lin" if LINEAR else "") + (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
 BATCH = 16
 
 
@@ -131,6 +133,7 @@ def strip(g):  # no graph distances: the loss does not use them, and all the gra
 
 if LINEAR:
     metrics.SPACE_POWER = 1
+T.DISTILL_RETOUCH = RETOUCH
 random.seed(SEED); torch.manual_seed(SEED)
 data = Path("data/rome")
 gs = load_dataset(data)
@@ -152,6 +155,14 @@ device = "cuda"
 runs = Path("runs"); runs.mkdir(exist_ok=True)
 p1, p2, p3 = (runs / f"big{TAG}_{SEED}_{k}.pt" for k in (1, 2, 3))
 
+if FROM2:  # step 3 only, from a step 2 and its loss weights
+    checkpoint = torch.load(FROM2, map_location="cpu")
+    model = LayoutModel(**checkpoint["config"])
+    model.load_state_dict(checkpoint["state_dict"])
+    model = model.to(device).train()
+    train(model, checkpoint["loss_weights"], CAP3, 1e-4, 3, p3, distill=T.DISTILL)
+    print("fini", flush=True)
+    sys.exit()
 model = LayoutModel(graphs[0].x.shape[1], hidden=64, width=500, height=500, frequencies=FREQ, film=FILM).to(device)
 if FROM1:
     p1 = FROM1

@@ -1,7 +1,8 @@
 """Our models only, with their retouches (infer.draw), on Rome (1000 test graphs, 6 screens), North (6 screens) and the
 generated graphs of datasets.pt (Rome-like and Delaunay, 250 / 500 / 1000 nodes, 3 large screens).
 Screen measures and the (GD)^2 measures, mean over the graphs then the screens.
-python benchmark/eval_modeles.py DATASETS_PT OUT_MD NAME=CHECKPOINT ..."""
+python benchmark/eval_modeles.py DATASETS_PT OUT_MD NAME=CHECKPOINT ... (NAME=CHECKPOINT:brut: the model alone, without
+the retouches)"""
 import json, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -13,7 +14,15 @@ from evaluation import MEASURES
 from infer import ROUNDS, draw, load_model
 
 DATASETS, OUT = Path(sys.argv[1]), Path(sys.argv[2])
-MODELS = {a.split("=")[0]: load_model(Path(a.split("=")[1])) for a in sys.argv[3:]}
+MODELS = {a.split("=")[0]: load_model(Path(a.split("=")[1].removesuffix(":brut"))) for a in sys.argv[3:]}
+RAW = {a.split("=")[0] for a in sys.argv[3:] if a.endswith(":brut")}
+
+
+def drawing(k, m, h, W, H):
+    if k in RAW:
+        with torch.no_grad():
+            return m(h, ROUNDS, W, H).positions
+    return draw(m, h, ROUNDS, W, H).positions
 SMALL = [(500, 500), (800, 600), (1280, 720), (1920, 1080), (390, 844), (1080, 1920)]
 LARGE = [(1280, 720), (1920, 1080), (3840, 2160)]
 R = 4.0
@@ -50,7 +59,7 @@ def evaluate(graphs, screens):
     res = {k: [] for k in MODELS}
     for n, h in enumerate(graphs):
         for k, m in MODELS.items():
-            res[k].append(np.mean([measures(draw(m, h, ROUNDS, W, H).positions, h, W, H) for W, H in screens], axis=0))
+            res[k].append(np.mean([measures(drawing(k, m, h, W, H), h, W, H) for W, H in screens], axis=0))
         if n % 100 == 0:
             print(n, flush=True)
     return {k: list(np.mean(v, axis=0)) for k, v in res.items()}
