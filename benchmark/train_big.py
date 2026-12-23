@@ -7,7 +7,7 @@ job is stopped. python train_big.py SEED [--freq N] [--film] (the trials: N cloc
 given again at every round) [--large large.pt] (+ the large graphs of gen_large.py, 100 to 1000 nodes: batches of at
 most 1000 nodes, a screen big enough for the largest graph of the batch, the loss of a batch scaled to the size of its
 graphs, and early stopping on Rome + the large validation graphs, each relative to its first epoch)
-[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--from1 path] (start from a step 1 already trained)"""
+[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--space-lin] (the unused screen counted without the square) [--from1 path] (start from a step 1 already trained)"""
 import copy, math, random, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -18,6 +18,7 @@ from tqdm import tqdm
 import train as T
 from data import graph_input, load_dataset, split_dataset
 from model import LayoutModel
+import metrics
 
 SEED = int(sys.argv[1])
 FREQ = int(sys.argv[sys.argv.index("--freq") + 1]) if "--freq" in sys.argv else 16
@@ -28,11 +29,12 @@ CAP2 = int(sys.argv[sys.argv.index("--cap2") + 1]) if "--cap2" in sys.argv else 
 CAP3 = int(sys.argv[sys.argv.index("--cap3") + 1]) if "--cap3" in sys.argv else 3
 EDGE = float(sys.argv[sys.argv.index("--edge") + 1]) if "--edge" in sys.argv else 1.0  # edge_lengths x EDGE in steps 2-3
 SPACE = float(sys.argv[sys.argv.index("--space") + 1]) if "--space" in sys.argv else 1.0  # space_usage x SPACE in steps 2-3
+LINEAR = "--space-lin" in sys.argv  # space_usage without the square (metrics.SPACE_POWER = 1), in all the steps
 FROM1 = Path(sys.argv[sys.argv.index("--from1") + 1]) if "--from1" in sys.argv else None  # a step 1 already trained
 REF_NODES = 50  # about the size of a graph of Rome
 NODES = 1000  # at most per batch with the large graphs (the pair masks of the losses grow as the square)
 # _large: the first run with the large graphs, without the scaling to the size; _film: the first FiLM, which piled up
-TAG = (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
+TAG = ("_lin" if LINEAR else "") + (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
 BATCH = 16
 
 
@@ -127,6 +129,8 @@ def strip(g):  # no graph distances: the loss does not use them, and all the gra
     return g
 
 
+if LINEAR:
+    metrics.SPACE_POWER = 1
 random.seed(SEED); torch.manual_seed(SEED)
 data = Path("data/rome")
 gs = load_dataset(data)

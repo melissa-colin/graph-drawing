@@ -312,16 +312,19 @@ def node_spacing(layout, graph):
     return (per_graph(close, g, num_graphs, "sum") / nodes).mean()
 
 
+SPACE_POWER = 2  # 1: the unused part counted as it is, so that the last percents near the border still cost
+
+
 def space_usage(layout, graph):
-    """Our metric: unused part of the width and of the height of the image (without its border), squared,
-    summed (0 when the drawing goes from side to side both ways)."""
+    """Our metric: unused part of the width and of the height of the image (without its border), to the power
+    SPACE_POWER, summed (0 when the drawing goes from side to side both ways)."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     m = frame_margin(layout.width, layout.height)  # the nodes stay out of the border
     total = pos.new_zeros(())
     for k, size in ((0, layout.width), (1, layout.height)):
         span = per_graph(pos[:, k], node_graph_index, num_graphs, "amax") - per_graph(pos[:, k], node_graph_index, num_graphs, "amin")
-        total = total + (torch.relu(1 - span / (size - 2 * m)) ** 2).mean()
+        total = total + (torch.relu(1 - span / (size - 2 * m)) ** SPACE_POWER).mean()
     return total
 
 
