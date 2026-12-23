@@ -23,6 +23,8 @@ def drawing(k, m, h, W, H):
         with torch.no_grad():
             return m(h, ROUNDS, W, H).positions
     return draw(m, h, ROUNDS, W, H).positions
+
+
 SMALL = [(500, 500), (800, 600), (1280, 720), (1920, 1080), (390, 844), (1080, 1920)]
 LARGE = [(1280, 720), (1920, 1080), (3840, 2160)]
 R = 4.0
