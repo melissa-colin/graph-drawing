@@ -14,7 +14,7 @@ from torch_geometric.nn import MessagePassing
 from torch_geometric.utils import to_undirected
 
 from data import Layout, frame_margin
-from metrics import _crossing_pairs, ideal_length, node_graph
+from metrics import _crossing_pairs, ideal_length, node_graph, per_graph
 
 
 @torch.no_grad()
@@ -113,19 +113,34 @@ def inside(points, width, height, margin):
     return torch.stack((points[..., 0].clamp(margin, width - margin), points[..., 1].clamp(margin, height - margin)), dim=-1)
 
 
+def fit_to_frame(positions, batch, width, height):
+    """Each drawing centred, then enlarged by one factor (its shape kept) until it touches the frame: the centre
+    and fill retouches of infer.draw, done by the model itself and differentiable, so that it trains with them."""
+    num_graphs = int(batch.max()) + 1 if batch.numel() else 1
+    m = frame_margin(width, height)
+    lo = torch.stack([per_graph(positions[:, k], batch, num_graphs, "amin") for k in (0, 1)], dim=1)
+    hi = torch.stack([per_graph(positions[:, k], batch, num_graphs, "amax") for k in (0, 1)], dim=1)
+    room = positions.new_tensor([width - 2 * m, height - 2 * m])
+    factor = (room / (hi - lo).clamp_min(1e-6)).amin(dim=1)
+    middle = positions.new_tensor([width / 2, height / 2])
+    return middle + (positions - ((lo + hi) / 2)[batch]) * factor[batch, None]
+
+
 class LayoutModel(nn.Module):
     """encoder MLP -> rounds of [convs on the graph edges, then one conv on the kNN graph of the current
     drawing] -> last convs -> soft-argmax head."""
 
     def __init__(self, in_features, hidden, width, height, margin=4.0, temperature=1.0, iterations=5, knn_k=8,
-                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, aux_head=False, frequencies=16, film=False):
+                 convs_per_iteration=2, mlp_depth=2, hidden_factor=4, aux_head=False, frequencies=16, film=False,
+                 fit=False):
         super().__init__()
         # the arguments, saved in the checkpoints to rebuild the model (infer.load_model)
         self.config = dict(in_features=in_features, hidden=hidden, width=width, height=height, margin=margin,
                            temperature=temperature, iterations=iterations, knn_k=knn_k,
                            convs_per_iteration=convs_per_iteration, mlp_depth=mlp_depth, hidden_factor=hidden_factor,
-                           aux_head=aux_head, frequencies=frequencies, film=film)
+                           aux_head=aux_head, frequencies=frequencies, film=film, fit=fit)
         self.width, self.height, self.iterations, self.knn_k = width, height, iterations, knn_k
+        self.fit = fit  # the drawing centred and enlarged to the frame as the last operation (fit_to_frame)
         wide = hidden_factor * hidden
         # + the image size (width, height), so the model knows the image it draws in: size conditioning as in
         # SDXL (Podell et al., "SDXL: Improving Latent Diffusion Models for High-Resolution Image Synthesis",
@@ -170,7 +185,10 @@ class LayoutModel(nn.Module):
         if self.aux_head is not None:
             u, v = graph.edge_index
             self.aux_prediction = self.aux_head(torch.cat((x[u], x[v], (x[u] - x[v]).abs()), dim=1))
-        return Layout(self.head(x, width, height), width, height)
+        positions = self.head(x, width, height)
+        if self.fit:
+            positions = fit_to_frame(positions, batch, width, height)
+        return Layout(positions, width, height)
 
     def aux_loss(self, layout, graph):
         """Mean squared error of the predicted defects of each edge against the exact ones of the drawing."""
