@@ -1,4 +1,4 @@
-"""Drawings of the final model (distill_0) on a few screens that read well on a slide: 2 test graphs x 3 sizes."""
+"""Drawings of the final model (big training, seed 0, with the retouches of infer.draw) on a few screens that read well on a slide: 2 test graphs x 3 sizes."""
 import sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -12,7 +12,7 @@ from metrics import _crossing_pairs
 gs = load_dataset(Path("data/rome"))
 test = [gs[p.stem] for p in split_dataset(Path("data/rome"))[2]]
 picked = [next(g for g in test if g.num_nodes == 30), next(g for g in test if g.num_nodes == 50)]
-model = load_model(Path("runs/distill_0.pt"))
+model = load_model(Path(sys.argv[1] if len(sys.argv) > 1 else "runs/big/big_0_3.pt"))
 SIZES = [(500, 500), (800, 600), (1280, 720)]
 fig, axes = plt.subplots(2, 3, figsize=(16, 7.2), dpi=110, gridspec_kw={"width_ratios": [w / h for w, h in SIZES]})
 for row, g in zip(axes, picked):

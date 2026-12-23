@@ -1,12 +1,13 @@
 """Non-square screens (16:9 and a phone in portrait): our model draws for the screen; Kamada-Kawai and CoRe-GD give
 coordinates that are then fitted into the screen without distortion (uniform scale, centred), as one would do.
-Reuses the setup of benchmark/compare.py. Run from ~/bench_deep: python benchmark/fig_formats.py"""
+Reuses the setup of benchmark/compare.py. python benchmark/fig_formats.py [CHECKPOINT] (default: the big training, seed 0)"""
 import sys
 from pathlib import Path
 src = Path("benchmark/compare.py").read_text()
-src = src[:src.index("# --- DeepGD")]
-src = src.replace('if len(sys.argv) < 2:\n    sys.exit("usage: python benchmark/compare.py CHECKPOINT")\nCHECKPOINT = sys.argv[1]', 'CHECKPOINT = "runs/distill_0.pt"')
-sys.argv = [str(Path("benchmark/compare.py").resolve())]
+src = src[:src.index("# --- DeepGD")].replace("import deepgd\n", "")  # DeepGD is not drawn here
+src = src.replace('if len(sys.argv) < 2:\n    sys.exit("usage: python benchmark/compare.py CHECKPOINT")\nCHECKPOINT = sys.argv[1]', 'CHECKPOINT = sys.argv[1] if len(sys.argv) > 1 else "runs/big_0_3.pt"')
+ARGS = sys.argv[1:]
+sys.argv = [str(Path("benchmark/compare.py").resolve())] + ARGS
 __file__ = sys.argv[0]
 exec(compile(src, "compare.py", "exec"))
 import matplotlib
