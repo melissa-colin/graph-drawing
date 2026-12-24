@@ -287,14 +287,21 @@ def ideal_length(layout, graph, node_graph_index, num_graphs, like):
     return torch.sqrt((layout.width - 2 * m) * (layout.height - 2 * m) / nodes)
 
 
+LEAF_RATIO = 1.0  # target length of an edge to a leaf, x the ideal length (0.7: the short leaves of infer.draw)
+
+
 def edge_lengths(layout, graph):
-    """Mean over the edges of (length / ideal length - 1)^2 (attraction, and uniform edge lengths)."""
+    """Mean over the edges of (length / target length - 1)^2 (attraction, and uniform edge lengths); the target is
+    the ideal length, times LEAF_RATIO for an edge to a leaf (a node with one edge)."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     u, v = graph.edge_index.to(pos.device)
     edge_graph = node_graph_index[u]
-    ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
-    per_edge = ((pos[u] - pos[v]).norm(dim=1) / ell[edge_graph] - 1) ** 2
+    ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph]
+    if LEAF_RATIO != 1.0:
+        degree = torch.bincount(torch.cat((u, v)), minlength=pos.shape[0])
+        ell = ell * torch.where((degree[u] == 1) | (degree[v] == 1), LEAF_RATIO, 1.0)
+    per_edge = ((pos[u] - pos[v]).norm(dim=1) / ell - 1) ** 2
     count = per_graph(torch.ones_like(per_edge), edge_graph, num_graphs, "sum")
     return (per_graph(per_edge, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
 
