@@ -7,7 +7,7 @@ job is stopped. python train_big.py SEED [--freq N] [--film] (the trials: N cloc
 given again at every round) [--large large.pt] (+ the large graphs of gen_large.py, 100 to 1000 nodes: batches of at
 most 1000 nodes, a screen big enough for the largest graph of the batch, the loss of a batch scaled to the size of its
 graphs, and early stopping on Rome + the large validation graphs, each relative to its first epoch)
-[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--space-lin] (the unused screen counted without the square) [--from1 path] (start from a step 1 already trained) [--from2 path] (step 3 only) [--distill-retouch] (step 3 also learns the retouches) [--fit] (the model centres and enlarges its drawing to the frame)"""
+[--edge K] / [--space K] (the edge lengths / the use of the screen weigh K times more in steps 2 and 3) [--space-lin] (the unused screen counted without the square) [--from1 path] (start from a step 1 already trained) [--from2 path] (step 3 only) [--distill-retouch] (step 3 also learns the retouches) [--fit] (the model centres and enlarges its drawing to the frame) [--gap] (nodes kept away from the edges in the loss)"""
 import copy, math, random, sys
 from pathlib import Path
 sys.path.insert(0, "src")
@@ -33,11 +33,12 @@ LINEAR = "--space-lin" in sys.argv  # space_usage without the square (metrics.SP
 FROM2 = Path(sys.argv[sys.argv.index("--from2") + 1]) if "--from2" in sys.argv else None  # a step 2 already trained: step 3 only
 RETOUCH = "--distill-retouch" in sys.argv  # step 3 also learns the retouches of the drawing (train.DISTILL_RETOUCH)
 FIT = "--fit" in sys.argv  # the model centres and enlarges its drawing to the frame itself (model.fit_to_frame)
+GAP = "--gap" in sys.argv  # node_edge_gap in the loss of steps 2-3, balanced and x5 like the crossings
 FROM1 = Path(sys.argv[sys.argv.index("--from1") + 1]) if "--from1" in sys.argv else None  # a step 1 already trained
 REF_NODES = 50  # about the size of a graph of Rome
 NODES = 1000  # at most per batch with the large graphs (the pair masks of the losses grow as the square)
 # _large: the first run with the large graphs, without the scaling to the size; _film: the first FiLM, which piled up
-TAG = ("_fit" if FIT else "") + ("_dr" if RETOUCH else "") + ("_lin" if LINEAR else "") + (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
+TAG = ("_gap" if GAP else "") + ("_fit" if FIT else "") + ("_dr" if RETOUCH else "") + ("_lin" if LINEAR else "") + (f"_e{EDGE:g}" if EDGE != 1 else "") + (f"_s{SPACE:g}" if SPACE != 1 else "") + ("_large2" if LARGE else "") + (f"_f{FREQ}" if FREQ != 16 else "") + ("_film2" if FILM else "")
 BATCH = 16
 
 
@@ -169,8 +170,8 @@ if FROM1:
     p1 = FROM1
 else:
     train(model, T.PHASE_1_WEIGHTS, CAP1, 2e-4, 4, p1)
-weights = T.balanced_weights(p1, T.PHASE_1_WEIGHTS, T.PHASE_2_METRICS + list(T.RULES))
-for name, factor in {**T.RULES, **T.CROSSINGS}.items():
+weights = T.balanced_weights(p1, T.PHASE_1_WEIGHTS, T.PHASE_2_METRICS + list(T.RULES) + (["node_edge_gap"] if GAP else []))
+for name, factor in {**T.RULES, **T.CROSSINGS, **({"node_edge_gap": 5} if GAP else {})}.items():
     weights[name] *= factor
 weights["edge_lengths"] *= EDGE
 weights["space_usage"] *= SPACE
