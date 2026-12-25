@@ -1,12 +1,13 @@
-"""Drawings of the final model (big training with fit, seed 1, with the retouches of infer.draw) on a few screens that read well on a slide: 2 test graphs x 3 sizes."""
+"""Drawings of the final model (big training with fit, seed 1), alone, without retouches, on a few screens that read well on a slide: 2 test graphs x 3 sizes."""
 import sys
+import torch
 from pathlib import Path
 sys.path.insert(0, "src")
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from data import Layout, load_dataset, split_dataset
-from infer import ROUNDS, draw, load_model
+from infer import ROUNDS, load_model
 from metrics import _crossing_pairs
 
 gs = load_dataset(Path("data/rome"))
@@ -17,7 +18,8 @@ SIZES = [(500, 500), (800, 600), (1280, 720)]
 fig, axes = plt.subplots(2, 3, figsize=(16, 7.2), dpi=110, gridspec_kw={"width_ratios": [w / h for w, h in SIZES]})
 for row, g in zip(axes, picked):
     for ax, (W, H) in zip(row, SIZES):
-        P = draw(model, g, ROUNDS, W, H).positions
+        with torch.no_grad():  # the model alone, without retouches
+            P = model(g, ROUNDS, W, H).positions
         for a, b in g.edge_index.t().tolist():
             ax.plot(P[[a, b], 0], P[[a, b], 1], color="#1f2937", linewidth=1.1, zorder=1)
         ax.scatter(P[:, 0], P[:, 1], s=16, color="#1f5fad", zorder=3)
