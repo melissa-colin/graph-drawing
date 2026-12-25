@@ -48,12 +48,24 @@ def edges_on_nodes(P, g, reach=R + 0.5):
     return int(((d < reach) & (u[None] != n) & (v[None] != n)).sum())
 
 
-NAMES = ["croisements", "arêtes sur un nœud", "écran utilisé (%)"] + list(MEASURES)
+def overlaps(P):  # share of node pairs whose disks overlap, as in compare.py
+    D = torch.cdist(P, P); n = len(P); return float(((D < 2 * R).sum() - n) / max(n * (n - 1), 1))
+
+
+def stress(P, g):  # normalized stress after the best uniform scaling, as in compare.py (nan without distances)
+    if getattr(g, "dist_index", None) is None:
+        return float("nan")
+    i, j = g.dist_index; d = g.dist_value; e = (P[i] - P[j]).norm(dim=1)
+    w = d ** -2; s = (w * e * d).sum() / (w * e * e).sum()
+    return float((w * (s * e - d) ** 2).sum() / len(d))
+
+
+NAMES = ["croisements", "arêtes sur un nœud", "écran utilisé (%)", "nœuds superposés (%)", "stress"] + list(MEASURES)
 
 
 def measures(P, g, W, H):
     P = P.float().cpu(); span = P.max(0).values - P.min(0).values
-    return [crossings(P, g), edges_on_nodes(P, g), 100 * float(span[0] * span[1]) / (W * H)] + \
+    return [crossings(P, g), edges_on_nodes(P, g), 100 * float(span[0] * span[1]) / (W * H), 100 * overlaps(P), stress(P, g)] + \
            [f(P.double(), g) for f, _ in MEASURES.values()]
 
 
@@ -72,11 +84,16 @@ def from_edges(name, n, edges):
     return graph_input(G, name, distances=False)
 
 
+def with_distances(h, g):  # the graph distances of the Rome dataset, for the stress
+    h.dist_index, h.dist_value = g.dist_index, g.dist_value
+    return h
+
+
 sets = {}
 data = Path("data/rome")
 gs = load_dataset(data)
 rome = [gs[p.stem] for p in split_dataset(data)[2]]
-sets["Rome"] = ([from_edges(g.name, g.num_nodes, g.edge_index.t().tolist()) for g in rome], SMALL)  # as ecrans_big.py
+sets["Rome"] = ([with_distances(from_edges(g.name, g.num_nodes, g.edge_index.t().tolist()), g) for g in rome], SMALL)  # as ecrans_big.py
 extra = torch.load(DATASETS)
 for name, graphs in extra.items():
     sets[name] = ([from_edges(f"{name}_{k}", n, e) for k, (n, e) in enumerate(graphs)], SMALL if name == "north" else LARGE)
