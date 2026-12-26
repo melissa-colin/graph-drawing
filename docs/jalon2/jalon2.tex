@@ -904,7 +904,6 @@ CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
 \textbf{Évaluation}
 \begin{itemize}
 \setlength{\itemsep}{0pt}
-\afaire D'autres jeux de données
 \afaire Comparer à d'autres modèles récents
 \afaire Étude utilisateur sur la lisibilité
 \end{itemize}
@@ -928,7 +927,7 @@ CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
 \textbf{Grands graphes}
 \begin{itemize}
 \setlength{\itemsep}{0pt}
-\afaire Tester bien au-delà de Rome (100 nœuds max.)
+\encours Entraîner aussi sur de grands graphes
 \afaire Paires de stress tirées au hasard, image plus grande
 \end{itemize}
 
@@ -941,6 +940,8 @@ CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
 \rejete{Partir d'un dessin planaire}
 \rejete{Arêtes courbes (arcs, coudes)}
 \rejete{Modèle attentif : défauts en entrée (B)}
+\rejete{Retouches après le modèle}
+\rejete{FiLM, 8 ou 32 horloges}
 \end{itemize}
 \end{column}
 \end{columns}
@@ -1012,7 +1013,7 @@ Avec le stress & \textbf{23,0} & 58\,\% & 98\,\% \\
 Sans stress, forces écran seules & 39,5 & 91\,\% & 86\,\% \\
 \quad + croisements anticipés & 32,3 & 87\,\% & 86\,\% \\
 \quad + multi-niveaux & 26,0 & 89\,\% & 98\,\% \\
-\quad \textbf{+ les deux (modèle final)} & 25,4 & 88\,\% & 98\,\% \\
+\quad \textbf{+ les deux (retenu)} & 25,4 & 88\,\% & 98\,\% \\
 \midrule
 \multicolumn{4}{@{}l}{\scriptsize\textcolor{gris}{Variante écartée}} \\
 Sans stress, tout dès le départ & 59,7 & 93\,\% & 90\,\% \\
@@ -1072,7 +1073,7 @@ B. défauts en entrée & 24,3 & 23,0 \\
 
 %---------------------------------------------------------------------
 \begin{frame}{Annexe · Apprendre l'affinage : la distillation}
-\small Pendant 4 epochs de plus, à chaque pas, le modèle voit son propre dessin passé par l'affinage, et apprend à le produire directement (distance au dessin affiné, en longueurs idéales, dans la loss).
+\small Pendant 3 epochs de plus (étape 3), à chaque pas, le modèle voit son propre dessin passé par l'affinage, et apprend à le produire directement (distance au dessin affiné, en longueurs idéales, dans la loss).
 
 \vspace{0.3cm}
 \centering
@@ -1300,7 +1301,7 @@ Stress normalisé & $\displaystyle \frac{1}{\#\text{paires}} \sum_{i<j} \frac{(s
 \end{tabularx}
 
 \vspace{0.3cm}
-\textcolor{gris}{Chaque mesure est calculée graphe par graphe, moyennée sur les 1\,000 graphes de test, puis sur les 6 écrans. Code : \texttt{benchmark/ecrans.py}.}
+\textcolor{gris}{Chaque mesure est calculée graphe par graphe, moyennée sur les 1\,000 graphes de test, puis sur les 6 écrans. Code : \texttt{benchmark/compare.py}.}
 \end{frame}
 
 %---------------------------------------------------------------------
