@@ -1,10 +1,8 @@
 """Differentiable metrics of a drawing, computed in pixels, and the loss (their weighted sum).
 
-Every metric takes a Layout and a GraphInput, or a PyG batch of graphs with the positions of all their
-nodes, and returns the mean over the graphs of its value per graph.
-The overlaps are computed on the image: each disk or thick edge is drawn with a soft coverage (a sigmoid
-of its signed distance function, SDF), and the overlap of two shapes is the sum over the pixels of the
-product of their coverages.
+Every metric takes a Layout and a GraphInput (or a PyG batch) and returns the mean over the graphs.
+Overlaps are computed on the image: each disk or thick edge has a soft coverage (a sigmoid of its signed
+distance), and the overlap of two shapes is the sum over the pixels of the product of their coverages.
 """
 import math
 
@@ -36,24 +34,6 @@ def edge_widths(graph, edge_graph, like):
     if torch.is_tensor(width) and width.dim() > 0:
         return width.to(device=like.device, dtype=like.dtype)[edge_graph]
     return like.new_full(edge_graph.shape, float(width))
-
-
-# ---------------------------------------------------------------------------------------------- stress
-
-def stress(layout, graph):
-    """Kamada-Kawai stress in pixels: sum over the pairs of (|p_u - p_v| - L d_uv)^2 / (L d_uv)^2.
-    d_uv counts edges; L (pixels per edge) is chosen so that the ideal drawing fills the image: the two
-    farthest nodes go from one side to the other, minus the node radius on each side."""
-    pos = layout.positions
-    i, j = graph.dist_index.to(pos.device)
-    d = graph.dist_value.to(device=pos.device, dtype=pos.dtype)
-    node_graph_index, num_graphs = node_graph(graph, pos.device)
-    pair_graph = node_graph_index[i]
-    radius = per_graph(graph.node_size.to(device=pos.device, dtype=pos.dtype), node_graph_index, num_graphs, "amax")
-    L = (min(layout.width, layout.height) - 2 * radius) / per_graph(d, pair_graph, num_graphs, "amax").clamp_min(1)
-    d_px = L[pair_graph] * d
-    e = (pos[i] - pos[j]).norm(dim=1)
-    return ((e - d_px) ** 2 / d_px ** 2).sum() / num_graphs
 
 
 # ---------------------------------------------------------------------------------------------- overlaps
@@ -168,7 +148,6 @@ def edge_overlaps(layout, graph):
         touch = ((box_min[:, None] - 2 * MARGIN < box_max[None, :]) & (box_min[None, :] - 2 * MARGIN < box_max[:, None])).all(dim=-1)
         i, j = (touch & allowed).nonzero(as_tuple=True)
         # tight box: only the part of each edge close to the other one can be covered by both
-        # (for two crossing edges, a few pixels around the crossing instead of their whole bounding boxes)
         rho_i, rho_j = w[i] / 2 + MARGIN, w[j] / 2 + MARGIN
         ai, bi, ok_i = _clip_to_strip(pu[i], pv[i], pu[j], pv[j], rho_i + rho_j)
         aj, bj, ok_j = _clip_to_strip(pu[j], pv[j], pu[i], pv[i], rho_i + rho_j)
@@ -236,9 +215,7 @@ def _crossing_pairs(layout, graph):
 
 
 def edge_crossings(layout, graph):
-    """For each pair of crossing edges, the smallest move of one end
-    that uncrosses them (its distance to the line of the other one), summed. Its gradient pushes that end
-    to the other side."""
+    """For each pair of crossing edges, the smallest move of one end that uncrosses them, summed."""
     a, b, i, j = _crossing_pairs(layout, graph)
     p, q, r, t = a[i], b[i], a[j], b[j]
     moves = torch.stack((_side(p, q, r).abs(), _side(p, q, t).abs(), _side(r, t, p).abs(), _side(r, t, q).abs()))
@@ -246,8 +223,7 @@ def edge_crossings(layout, graph):
 
 
 def edge_angles(layout, graph):
-    """Mean over the nodes of degree >= 2 of 1 - (smallest angle between two of its edges) / (2 pi / degree):
-    0 when the edges of every node are evenly spread (minimum angle metric, Purchase 2002)."""
+    """Mean over the nodes of degree >= 2 of 1 - (smallest angle between two of its edges) / (2 pi / degree)."""
     pos = layout.positions
     n = pos.shape[0]
     node_graph_index, num_graphs = node_graph(graph, pos.device)
@@ -273,12 +249,7 @@ def edge_angles(layout, graph):
     return (per_graph(per_node, node_graph_index, num_graphs, "sum") / count.clamp_min(1)).mean()
 
 
-# ---------------------------------------------------------------------------------------------- screen only
-# Metrics defined on the screen only, without the graph distances, to replace the stress. The structure
-# comes from forces as in Fruchterman and Reingold ("Graph drawing by force-directed placement", Software:
-# Practice and Experience 1991): edges of an ideal length taken from the area of the image (attraction), and
-# nodes kept apart (repulsion). The ideal length is sqrt(area / number of nodes), their constant k with C = 1:
-# with every node that far from the others, the drawing covers the image.
+# ---------------------------------------------------------------------------------------------- screen forces
 
 def ideal_length(layout, graph, node_graph_index, num_graphs, like):
     """Ideal edge length of each graph, in pixels: sqrt(free area of the image / number of nodes)."""
@@ -287,28 +258,20 @@ def ideal_length(layout, graph, node_graph_index, num_graphs, like):
     return torch.sqrt((layout.width - 2 * m) * (layout.height - 2 * m) / nodes)
 
 
-LEAF_RATIO = 1.0  # target length of an edge to a leaf, x the ideal length (0.7: the short leaves of infer.draw)
-
-
 def edge_lengths(layout, graph):
-    """Mean over the edges of (length / target length - 1)^2 (attraction, and uniform edge lengths); the target is
-    the ideal length, times LEAF_RATIO for an edge to a leaf (a node with one edge)."""
+    """Mean over the edges of (length / ideal length - 1)^2 (attraction)."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     u, v = graph.edge_index.to(pos.device)
     edge_graph = node_graph_index[u]
     ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)[edge_graph]
-    if LEAF_RATIO != 1.0:
-        degree = torch.bincount(torch.cat((u, v)), minlength=pos.shape[0])
-        ell = ell * torch.where((degree[u] == 1) | (degree[v] == 1), LEAF_RATIO, 1.0)
     per_edge = ((pos[u] - pos[v]).norm(dim=1) / ell - 1) ** 2
     count = per_graph(torch.ones_like(per_edge), edge_graph, num_graphs, "sum")
     return (per_graph(per_edge, edge_graph, num_graphs, "sum") / count.clamp_min(1)).mean()
 
 
 def node_spacing(layout, graph):
-    """Pairs of nodes closer than the ideal length: sum of (1 - distance / ideal length)^2, per node
-    (repulsion; at short range only, so it does not push the drawing out of the image)."""
+    """Pairs of nodes closer than the ideal length: sum of (1 - distance / ideal length)^2, per node (repulsion)."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
@@ -319,26 +282,20 @@ def node_spacing(layout, graph):
     return (per_graph(close, g, num_graphs, "sum") / nodes).mean()
 
 
-SPACE_POWER = 2  # 1: the unused part counted as it is, so that the last percents near the border still cost
-
-
 def space_usage(layout, graph):
-    """Our metric: unused part of the width and of the height of the image (without its border), to the power
-    SPACE_POWER, summed (0 when the drawing goes from side to side both ways)."""
+    """Unused part of the width and of the height of the image (without its border), squared, summed."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
-    m = frame_margin(layout.width, layout.height)  # the nodes stay out of the border
+    m = frame_margin(layout.width, layout.height)
     total = pos.new_zeros(())
     for k, size in ((0, layout.width), (1, layout.height)):
         span = per_graph(pos[:, k], node_graph_index, num_graphs, "amax") - per_graph(pos[:, k], node_graph_index, num_graphs, "amin")
-        total = total + (torch.relu(1 - span / (size - 2 * m)) ** SPACE_POWER).mean()
+        total = total + (torch.relu(1 - span / (size - 2 * m)) ** 2).mean()
     return total
 
 
 def crossing_angles(layout, graph):
-    """For each pair of crossing edges, cos^2 of their angle: 0 at a right angle, 1 when they are almost
-    parallel. Larger crossing angles make graphs easier to read (Huang, Eades and Hong, Journal of Visual
-    Languages and Computing 2014)."""
+    """For each pair of crossing edges, cos^2 of their angle (0 at a right angle), summed."""
     start, end, i, j = _crossing_pairs(layout, graph)
     a, b = end[i] - start[i], end[j] - start[j]
     cos = (a * b).sum(dim=1) / (a.norm(dim=1) * b.norm(dim=1)).clamp_min(1e-9)
@@ -346,16 +303,9 @@ def crossing_angles(layout, graph):
 
 
 # ---------------------------------------------------------------------------------------------- shapes
-# Simple geometric shapes when they are possible: humans align the nodes and draw edges horizontal,
-# vertical or diagonal when they draw graphs by hand (van Ham and Rogowitz, IEEE TVCG 2008), and alignment, collinearity
-# and orthogonality make graphs easier to remember (Marriott et al., IEEE TVCG 2012). As soft constraints
-# in a force-directed layout, like Kieffer et al. ("Incremental Grid-like Layout Using Soft and Hard
-# Constraints", Graph Drawing 2013) and HOLA (Kieffer et al., IEEE TVCG 2016): they only pull what is
-# almost in place, the rest is left to the other metrics.
 
 def alignment(layout, graph, reach=8.0):
-    """Pairs of nodes almost on the same column (or row), less than reach pixels apart in x (or y):
-    sum of (gap / reach)^2, per node, x and y summed. Pairs further apart are left alone."""
+    """Pairs of nodes less than reach pixels apart in x (or y): sum of (gap / reach)^2, per node."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     i, j = torch.triu(node_graph_index[:, None] == node_graph_index[None, :], diagonal=1).nonzero(as_tuple=True)
@@ -369,8 +319,7 @@ def alignment(layout, graph, reach=8.0):
 
 
 def octilinear(layout, graph):
-    """Mean over the edges of sin^2(4 theta): 0 for edges at 0, 45 or 90 degrees (as on a metro map),
-    1 half-way between."""
+    """Mean over the edges of sin^2(4 theta): 0 for edges at 0, 45 or 90 degrees."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     a, b, u, _ = segments(layout, graph)
@@ -386,10 +335,8 @@ def octilinear(layout, graph):
 # ---------------------------------------------------------------------------------------------- symmetry
 
 def symmetry(layout, graph, axes=4):
-    """Mirror symmetry: each node reflected about an axis through the center of the drawing should land on
-    a node. Mean over the nodes of min_j |R(p_i) - p_j|^2 / l^2, for the best of `axes` axes (0, 45, 90,
-    135 degrees). A simple version of the symmetry measure of Welch and Kobourov ("Measuring Symmetry in
-    Drawings of Graphs", Computer Graphics Forum 2017), which also matches the edges."""
+    """Mirror symmetry: mean over the nodes of min_j |R(p_i) - p_j|^2 / l^2, R the reflection about the best
+    of `axes` axes through the center of the drawing."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     ell = ideal_length(layout, graph, node_graph_index, num_graphs, pos)
@@ -409,17 +356,12 @@ def symmetry(layout, graph, axes=4):
 
 
 # ---------------------------------------------------------------------------------------------- the cycle on the oval
-# Melissa's drawings: a large cycle around everything, on the oval that fills the screen, the rest inside, as
-# in Tutte's drawings (Tutte, "How to Draw a Graph", Proc. London Math. Soc. 1963). For a planar graph the
-# cycle is the border of the largest face; otherwise the longest cycle of a cycle basis, grown while adding
-# another basis cycle (symmetric difference) still gives one cycle (the longest cycle is hard to find).
 _CYCLES = {}  # graph name -> nodes of its largest cycle found, in order
 
 
 def _outer_cycle(g):
-    """The cycle to put around the drawing. For a planar graph, the largest face of a planar embedding (its
-    border is a cycle that leaves everything else on one side: drawn inside, nothing crosses it); for the
-    others, the largest cycle found. Nodes in order."""
+    """The cycle to put around the drawing, nodes in order: the largest face of a planar embedding, else the
+    largest cycle found."""
     planar, emb = nx.check_planarity(g)
     if not planar:
         return _largest_cycle(g)
@@ -438,6 +380,7 @@ def _outer_cycle(g):
 
 
 def _largest_cycle(g):
+    """The longest cycle of a cycle basis, grown while adding another basis cycle still gives one cycle."""
     def edges(c):
         return {frozenset((c[i], c[(i + 1) % len(c)])) for i in range(len(c))}
     basis = nx.cycle_basis(g)
@@ -487,9 +430,8 @@ def _screen(points, width, height):
 
 
 def oval_cycle(layout, graph, inside_gap=0.08):
-    """Melissa's drawing: a large cycle (_outer_cycle) around everything, on the oval that fills the screen
-    (a circle on a square screen), in order and evenly spaced, and the rest of the graph inside (crossings,
-    if any, stay inside). In the coordinates where the free frame is [-1, 1]^2, centred on the screen:
+    """A large cycle (_outer_cycle) on the oval that fills the screen, in order and evenly spaced, and the rest
+    of the graph inside. In the coordinates where the free frame is [-1, 1]^2, centred on the screen:
     - on the oval: mean of (r - 1)^2 over the nodes of the cycle;
     - in order: consecutive nodes turn the same way by 2 pi / length, mean of (angle - that)^2;
     - inside: the other nodes at r <= 1 - inside_gap, mean of relu(r - (1 - inside_gap))^2.
@@ -519,9 +461,7 @@ def oval_cycle(layout, graph, inside_gap=0.08):
     return ((on + order + inside) * has).sum() / has.sum().clamp_min(1)
 
 
-# ---------------------------------------------------------------------------------------------- Melissa's hand drawing
-# Rules taken from how Melissa draws a graph by hand: the chains drawn straight (a node with two edges in
-# the middle of a straight line), room around the nodes of highest degree, and these placed symmetrically.
+# ---------------------------------------------------------------------------------------------- hand-drawing rules
 
 def _degree(graph, n, device):
     u, v = graph.edge_index.to(device)
@@ -563,8 +503,7 @@ def _hubs(graph, index, num_graphs, degree, hubs=4):
 
 def hub_space(layout, graph):
     """Room around the nodes of highest degree (_hubs): a node that is not one of its neighbours, closer than
-    R = l sqrt(degree / 3) (l the ideal length, so more room for more edges), costs (1 - distance / R)^2.
-    Its own neighbours may stay close (short legs, chains). Mean over the hubs."""
+    R = l sqrt(degree / 3), costs (1 - distance / R)^2. Mean over the hubs."""
     pos = layout.positions
     index, num_graphs = node_graph(graph, pos.device)
     degree = _degree(graph, pos.shape[0], pos.device)
@@ -584,9 +523,7 @@ def hub_space(layout, graph):
 
 def hub_symmetry(layout, graph, axes=8):
     """The nodes of highest degree (_hubs) placed symmetrically: their mean at the middle of the drawing, and
-    each one mirrored about an axis through the middle (any of `axes` directions, the best one) lands on a
-    hub. One hub goes to the middle, two face each other, three make a triangle with one on the axis...
-    In ideal lengths, squared, mean over the graphs."""
+    each one mirrored about the best axis through the middle lands on a hub. In ideal lengths, squared."""
     pos = layout.positions
     index, num_graphs = node_graph(graph, pos.device)
     degree = _degree(graph, pos.shape[0], pos.device)
@@ -611,7 +548,7 @@ def hub_symmetry(layout, graph, axes=8):
     return ((centered + best) * has).sum() / has.sum().clamp_min(1)
 
 
-# ---------------------------------------------------------------------------------------------- without stress: global structure
+# ---------------------------------------------------------------------------------------------- global structure
 
 def _matching(u, v, n):
     """One level of coarsening: edges taken in random order, both ends merged when neither is merged yet
@@ -629,10 +566,8 @@ def _matching(u, v, n):
 
 
 def multilevel(layout, graph, levels=4):
-    """The screen forces (edge_lengths, node_spacing) on coarser and coarser versions of the graph: nodes
-    merged two by two along edges, a cluster is drawn at the mean of its nodes, and its ideal length grows
-    as there are fewer clusters. Gives the drawing its global shape without graph distances, the idea of
-    multilevel force-directed layouts (coarsen, place the coarse graph, then refine)."""
+    """The screen forces (edge_lengths, node_spacing) on coarser and coarser versions of the graph (nodes merged
+    two by two along edges, a cluster drawn at the mean of its nodes): the global shape."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     u, v = graph.edge_index.cpu()
@@ -657,10 +592,8 @@ def multilevel(layout, graph, levels=4):
 
 
 def near_crossings(layout, graph):
-    """Pairs of edges (no common node) closer than a margin m = l / 4, l the ideal edge length: sum of
-    (1 - d / m)^2, d the distance between the two segments, negative when they cross (minus the smallest
-    move that uncrosses them). Unlike edge_crossings, it acts before the edges cross, and keeps edges
-    apart, so a tangle can be undone a little at a time."""
+    """Pairs of edges (no common node) closer than m = l / 4 (l the ideal length): sum of (1 - d / m)^2, d the
+    distance between the two segments, negative when they cross."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     start, end, start_node, end_node = segments(layout, graph)
@@ -681,9 +614,7 @@ def near_crossings(layout, graph):
 
 
 def node_edge_gap(layout, graph):
-    """Nodes kept away from the edges that do not touch them (Melissa): a node closer than m = l / 4 (l the
-    ideal length) to such an edge costs (1 - d / m)^2, d the distance from its centre to the edge. Sum over
-    these pairs, mean over the graphs. Unlike edge_node_overlaps, it acts before the edge touches the node."""
+    """A node closer than m = l / 4 (l the ideal length) to an edge that does not touch it costs (1 - d / m)^2."""
     pos = layout.positions
     node_graph_index, num_graphs = node_graph(graph, pos.device)
     start, end, u, v = segments(layout, graph)
@@ -700,7 +631,7 @@ def node_edge_gap(layout, graph):
     return (torch.relu(1 - d / m[s_]) ** 2).sum() / num_graphs
 
 
-METRICS = {"stress": stress, "node_overlaps": node_overlaps,
+METRICS = {"node_overlaps": node_overlaps,
            "edge_overlaps": edge_overlaps, "edge_angles": edge_angles, "edge_crossings": edge_crossings,
            "edge_node_overlaps": edge_node_overlaps, "edge_lengths": edge_lengths, "node_spacing": node_spacing,
            "space_usage": space_usage, "crossing_angles": crossing_angles, "multilevel": multilevel,

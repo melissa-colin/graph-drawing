@@ -1,6 +1,6 @@
-"""Test sets beyond Rome, saved as edge lists (datasets.pt): North (graphdrawing.org, largest connected component of
-each graph, undirected), Rome-like synthetic graphs of 250, 500 and 1000 nodes (the generator of gen_synth.py, another
-seed) and Delaunay triangulations of random points (250, 500 and 1000 nodes). python build_datasets.py north_dir"""
+"""Test sets beyond Rome, saved as edge lists (data/datasets.pt): North (graphdrawing.org, largest connected component
+of each graph), Rome-like graphs of 250, 500 and 1000 nodes (the generator of gen_synth.py, another seed) and Delaunay
+triangulations of random points (250, 500 and 1000 nodes). python benchmark/build_datasets.py NORTH_DIR"""
 import random, sys
 from pathlib import Path
 import networkx as nx
@@ -50,6 +50,6 @@ for f in sorted(Path(sys.argv[1]).glob("*.graphml")):
 for n in (250, 500, 1000):
     out[f"rome_like_{n}"] = [pack(rome_like(n)) for _ in range(30)]
     out[f"delaunay_{n}"] = [pack(delaunay(n)) for _ in range(30)]
-torch.save(out, "datasets.pt")
+torch.save(out, "data/datasets.pt")
 for k, v in out.items():
     print(k, len(v), "graphs, mean nodes %.0f, mean edges %.0f" % (np.mean([n for n, _ in v]), np.mean([len(e) for _, e in v])))

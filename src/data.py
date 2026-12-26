@@ -1,7 +1,7 @@
 """Graphs in, drawings out.
 
 A graph is a GraphInput (a PyG Data, so batches work): node features x, edges, the radius of each node
-and the graph distances between nodes (for the stress). A drawing is a Layout: the position of each node
+and the graph distances between nodes (for the benchmark). A drawing is a Layout: the position of each node
 in a width x height image, in pixels (y axis down, an integer coordinate is the center of a pixel).
 """
 import copy
@@ -54,7 +54,7 @@ class Layout:
         return Layout(self.positions.to(device), self.width, self.height)
 
 
-MARGIN = 0.03  # empty border around the drawing: 3 % of the smaller side of the screen (glued to the edge, it looks bad)
+MARGIN = 0.03  # empty border around the drawing: 3 % of the smaller side of the screen
 
 
 def frame_margin(width, height, low=4.0):
@@ -71,7 +71,7 @@ def laplacian_pe(graph, nodes, k):
 
 def graph_input(graph, name, node_size=4.0, edge_width=1.0, pe_dim=8, distances=True):
     """networkx graph -> GraphInput. Node features: noise (seeded by the name), degree, 1, then pe_dim
-    Laplacian eigenvectors. distances=False skips the shortest paths: only the loss needs them."""
+    Laplacian eigenvectors. distances=False skips the shortest paths (only the benchmark stress needs them)."""
     nodes = list(graph.nodes())
     index = {node: i for i, node in enumerate(nodes)}
     edges = [(index[u], index[v]) for u, v in graph.edges()]
@@ -93,8 +93,7 @@ def load_graphml(path, node_size=4.0, edge_width=1.0, pe_dim=8):
 
 def load_dataset(data_dir, node_size=4.0, edge_width=1.0, pe_dim=8):
     """Every .graphml of data_dir, keyed by name. The first call parses them all (a few minutes) and saves a
-    cache in data_dir; delete it to rebuild. The distances are stored as the full upper triangle, without
-    dist_index: 4 times smaller."""
+    cache in data_dir; delete it to rebuild."""
     files = sorted(data_dir.glob("*.graphml"))
     names = [path.stem for path in files]
     cache_path = data_dir / f"cache_{node_size:g}_{edge_width:g}_{pe_dim}.pt"

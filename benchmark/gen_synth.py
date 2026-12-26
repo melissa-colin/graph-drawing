@@ -1,6 +1,6 @@
-"""Synthetic graphs that look like Rome (calibrated on its training split: 52 nodes on average, 1.29 edges per node,
-19 % leaves, 38 % nodes of degree 2): a random tree that grows in chains, then extra edges closing short cycles.
-Saved as edge lists, the same file for every method. python gen_synth.py N out.pt"""
+"""Synthetic graphs that look like Rome (sizes drawn from its training split): a random tree that grows in chains,
+then extra edges closing short cycles. Saved as edge lists, the same file for every method.
+python benchmark/gen_synth.py 30000 data/synth30k.pt"""
 import random, sys
 from pathlib import Path
 import networkx as nx

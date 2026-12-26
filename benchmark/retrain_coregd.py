@@ -1,7 +1,7 @@
-"""CoRe-GD retrained on the same data as our big training: Rome (our split, 10 000 training graphs) + synth30k.pt,
-with their configuration for Rome (config_rome.json: stress loss, replay buffer, batches of 32) and their own
-training functions, without wandb. Validation on the 531 graphs of Rome; the best model is saved after every epoch.
-Resumes from runs/core_big.pt if it exists. Run from ~/bench_deep: python benchmark/retrain_coregd.py EPOCHS"""
+"""CoRe-GD retrained on the same data as our model: Rome (our split) + data/synth30k.pt, with their configuration for
+Rome (config_rome.json) and their own training functions, without wandb. Validation on the Rome validation split; the
+best model is saved to runs/core_big.pt after every epoch (and resumed from it if it exists).
+From the project root: python benchmark/retrain_coregd.py EPOCHS"""
 import itertools, json, random, sys, types
 from pathlib import Path
 import networkx as nx
@@ -9,34 +9,17 @@ import numpy as np
 import torch
 import torch_geometric as pyg
 from torch_geometric.loader import DataLoader
-from torch_geometric.utils import to_undirected, scatter as pyg_scatter
+from torch_geometric.utils import to_undirected
 from tqdm import tqdm
 
-HERE = Path("benchmark").resolve()
-EXT = HERE / "ext"
-ts = types.ModuleType("torch_scatter")
-ts.scatter = lambda src, index, dim=0, out=None, dim_size=None, reduce="sum": pyg_scatter(src, index, dim=dim, dim_size=dim_size, reduce=reduce)
-sys.modules["torch_scatter"] = ts
-tc = types.ModuleType("torch_cluster")
-def knn(x, y, k, batch_x=None, batch_y=None, **kw):   # for each y: its k nearest x (self included), like torch_cluster
-    d = torch.cdist(y, x)
-    if batch_x is not None:
-        d = d.masked_fill(batch_y[:, None] != batch_x[None, :], float("inf"))
-    k = min(k, x.shape[0]); _, idx = d.topk(k, dim=1, largest=False)
-    row = torch.arange(y.shape[0], device=y.device)[:, None].expand(-1, k)
-    return torch.stack((row.reshape(-1), idx.reshape(-1)))
-tc.knn = knn
-sys.modules["torch_cluster"] = tc
-sys.path[:0] = [str(EXT / "CoRe-GD"), str(HERE.parent / "src")]
+from compare import EXT  # the stand-ins for torch_scatter / torch_cluster, and the paths
 from neuraldrawer.network.model import get_model
 import neuraldrawer.network.preprocessing as preprocessing
 import neuraldrawer.network.losses as losses
 import neuraldrawer
-preprocessing.AddLaplacian.forward = lambda self, data: self(data)
-preprocessing.AddLaplacian.__abstractmethods__ = frozenset()
 from data import split_dataset
 
-# their training functions (neuraldrawer/network/train.py imports wandb and the coarsening package: not needed here)
+# their training functions (their train.py imports wandb and the coarsening package: not needed here)
 src = (EXT / "CoRe-GD/neuraldrawer/network/train.py").read_text()
 exec(src[src.index("def train_batch("):src.index("def store_model(")])
 
@@ -58,7 +41,7 @@ def convert(G):  # as their RomeDataset.convert
 data = Path("data/rome")
 train_files, val_files, _ = split_dataset(data)
 train_set = [convert(nx.Graph(nx.read_graphml(f))) for f in tqdm(train_files, mininterval=30)]
-for n, edges in tqdm(torch.load("synth30k.pt"), mininterval=30):
+for n, edges in tqdm(torch.load("data/synth30k.pt"), mininterval=30):
     G = nx.Graph(); G.add_nodes_from(range(n)); G.add_edges_from(edges); train_set.append(convert(G))
 val_set = [convert(nx.Graph(nx.read_graphml(f))) for f in val_files]
 train_set = preprocessing.preprocess_dataset(train_set, config)

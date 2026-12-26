@@ -6,9 +6,9 @@ Projet semestriel ENSEIRB-MATMECA 3A (option IA) — 2026/2027.
 ## Objectif
 
 Dessiner un graphe **directement en espace écran** : un réseau de neurones sur graphes (GNN) place
-chaque nœud en pixels dans une image 500 × 500. Il est entraîné avec des coûts calculés sur les pixels
-(stress, chevauchements rendus par fonctions de distance signées, croisements, angles), puis chaque
-dessin est affiné par quelques pas de descente de gradient sur les positions.
+chaque nœud en pixels dans une image de n'importe quelle taille W × H. Il est entraîné avec des coûts
+calculés sur les pixels (chevauchements rendus par fonctions de distance signées, croisements, angles,
+règles tirées de nos dessins à la main), et son dessin est utilisé tel quel, sans retouche.
 Sujet complet : [`docs/sujet.pdf`](docs/sujet.pdf).
 
 ## Échéances
@@ -39,32 +39,35 @@ git clone git@github.com:melissa-colin/graph-drawing.git && cd graph-drawing
 pip install -r requirements.txt   # versions figées, Python 3.13
 ```
 
-La base Rome va dans `data/` (non versionnée).
+La base Rome va dans `data/rome` (non versionnée), avec les graphes synthétiques d'entraînement :
+`python benchmark/gen_synth.py 30000 data/synth30k.pt`.
 
 ## Le code
 
 | Fichier | Contenu |
 |---|---|
 | `src/data.py` | Lecture des graphes GraphML, prétraitement (degré, vecteurs propres du Laplacien, distances), cache, découpage train / val / test de CoRe-GD et DeepGD, sorties PNG et JSON |
-| `src/model.py` | Le GNN récurrent (repris de CoRe-GD), sa sortie soft-argmax en pixels pour une image de n'importe quelle taille, et une tête auxiliaire qui prédit les défauts de chaque arête (croisements, nœud collé, longueur) |
-| `src/metrics.py` | Les métriques différentiables calculées en pixels (chevauchements, croisements, angles, longueurs d'arête, multi-niveaux, alignement, diagonales, symétrie), les règles tirées de nos dessins à la main (chaînes droites, place et symétrie autour des gros nœuds, grand cycle sur l'ovale de l'écran) et la loss |
-| `src/train.py` | L'entraînement en trois phases, sans stress, sur des tailles d'écran tirées au hasard : la structure ; les règles de nos dessins (`RULES`) et les croisements renforcés (`CROSSINGS`) ; puis le modèle apprend ses propres dessins affinés (suppression des croisements, pas d'Adam) |
-| `src/infer.py` | Dessiner un graphe à une taille donnée : le modèle, puis les arêtes décollées des nœuds qu'elles frôlent, les feuilles raccourcies et le dessin centré (~35 ms par graphe sur CPU) |
+| `src/model.py` | Le GNN récurrent (repris de CoRe-GD), sa sortie soft-argmax en pixels pour une image de n'importe quelle taille, le dessin centré et agrandi jusqu'au cadre, et une tête auxiliaire qui prédit les défauts de chaque arête |
+| `src/metrics.py` | Les métriques différentiables calculées en pixels (chevauchements, croisements, angles, longueurs d'arête, multi-niveaux, alignement, diagonales, symétrie), les règles de nos dessins à la main (chaînes droites, place et symétrie autour des gros nœuds, grand cycle sur l'ovale de l'écran) et la loss |
+| `src/train.py` | L'entraînement en trois étapes sur Rome + 30 000 graphes synthétiques, un écran tiré au hasard par batch : la structure ; la lisibilité (règles `RULES`, croisements `CROSSINGS`, tête auxiliaire) ; le modèle apprend ses propres dessins affinés |
+| `src/infer.py` | Dessiner un graphe à une taille donnée avec le modèle seul |
 | `src/raster.py` | Le rendu des PNG (aire exacte de chaque forme dans chaque pixel) |
 | `src/evaluation.py` | Les mesures de qualité de la littérature, (GD)² |
 | `src/carbon.py` | La mesure de l'énergie et du CO₂ |
-| `benchmark/` | La comparaison avec Kamada-Kawai, DeepGD et CoRe-GD |
-| `tests/` | Un test du pipeline complet |
+| `benchmark/compare.py` | La comparaison avec Kamada-Kawai, DeepGD et CoRe-GD sur 6 écrans (tableau principal) |
+| `benchmark/eval_datasets.py`, `build_datasets.py` | La même comparaison sur North et des graphes plus grands |
+| `benchmark/retrain_*.py`, `gen_synth.py` | DeepGD et CoRe-GD réentraînés sur nos données ; les graphes synthétiques |
+| `benchmark/fig_formats.py`, `energie.py` | La figure des écrans ; l'énergie d'un dessin et de l'entraînement |
+| `tests/` | Le test du pipeline |
 
-Tout se lance depuis la racine du dépôt, avec la base Rome dans `data/rome` :
+Tout se lance depuis la racine du dépôt :
 
 ```bash
-python src/train.py                                       # entraînement (~2 h sur une RTX 6000 Ada) -> runs/model.pt
-python src/infer.py runs/model.pt graphe.graphml dessin.png --width 1920 --height 1080   # dessin.png et dessin.json
+python src/train.py 0                                     # entraînement, graine 0 -> runs/model_0_{1,2,3}.pt
+python src/infer.py runs/model_0_3.pt graphe.graphml dessin.png --width 1920 --height 1080   # dessin.png et dessin.json
 bash benchmark/setup_baselines.sh                         # une fois : code de DeepGD et CoRe-GD
-python benchmark/compare.py runs/model.pt                 # tableaux et rendus dans benchmark/out/
+python benchmark/compare.py runs/model_0_3.pt runs/model_1_3.pt runs/model_2_3.pt   # tableau dans benchmark/out/
 python -m pytest -q                                       # test du pipeline (CPU, sans les données)
-codecarbon monitor --offline --country-iso-code FRA --no-api -- python src/train.py   # énergie et CO₂
 ```
 
 Les poids entraînés (`*.pt`) ne sont pas dans le dépôt.
