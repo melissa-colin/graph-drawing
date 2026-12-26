@@ -816,7 +816,7 @@ Triangulations, 1\,000 nœuds & 57\,063 & 7\,799 & -- & -- & 6\,487 & 1\,603 & \
 \begin{itemize}
 \setlength{\itemsep}{3pt}
 \item \textbf{Stress plus haut} : attendu. Il compare les distances à l'écran à celles du graphe sans rien savoir de l'écran ; on ne le considère pas comme valable pour un dessin à l'écran.
-\item \textbf{Longueurs moins uniformes} : cohérent avec un dessin qui occupe plus l'écran (il s'étire à son format), et avec nos feuilles courtes.
+\item \textbf{Longueurs moins uniformes} : cohérent avec un dessin qui occupe plus l'écran (il s'étire à son format).
 \item \textbf{Rapport d'aspect} de (GD)$^2$ : il préfère un dessin carré, donc nous pénalise sur les écrans allongés.
 \end{itemize}
 \end{column}
@@ -847,7 +847,7 @@ Triangulations, 1\,000 nœuds & 57\,063 & 7\,799 & -- & -- & 6\,487 & 1\,603 & \
 3. Distillation (3 epochs) & 3,4\,h & 0,34\,kWh & 14\,g \\
 \midrule
 \textbf{Un entraînement complet} & \textbf{5,2\,h} & \textbf{0,54\,kWh} & \textbf{22\,g} \\
-\textbf{Le modèle final (3 graines)} & 15,6\,h & 1,6\,kWh & 67\,g \\
+\textbf{3 entraînements (3 graines)} & 15,6\,h & 1,6\,kWh & 67\,g \\
 \bottomrule
 \end{tabular}
 
@@ -875,7 +875,7 @@ CO$_2$ par dessin & 0,33\,mg & 0,05\,mg & 0,05\,mg & 0,27\,mg \\
 \begin{itemize}
 \setlength{\itemsep}{2pt}
 \item \textbf{Tête séparable} : 841\,k paramètres au lieu de 17\,M, 3\,Mo de mémoire GPU au lieu de 289\,Mo.
-\item \textbf{Plus de correction au dessin} : le modèle a appris à se corriger (étape 3), 48\,ms par graphe au lieu de 158\,ms.
+\item \textbf{Plus de correction au dessin} : le modèle a appris à se corriger (étape 3) et dessine sans retouche, $\approx$42\,ms par graphe au lieu de 158\,ms.
 \item \textbf{Un seul GPU}, de petits lots, arrêt anticipé dès que la validation ne progresse plus.
 \end{itemize}
 
@@ -977,8 +977,7 @@ Croisements, 3 graines, $500^2$ & \\
 Avant nos règles & 24,4 \\
 + règles de nos dessins & 23,5 \\
 + tête auxiliaire, croisements $\times 5$ & 22,7 \\
-+ distillation & 20,6 \\
-\textbf{+ décollage, feuilles (modèle final)} & \textbf{20,5} \\
+\textbf{+ distillation} & \textbf{20,6} \\
 \bottomrule
 \end{tabular}
 
@@ -986,7 +985,7 @@ Avant nos règles & 24,4 \\
 \begin{itemize}
 \setlength{\itemsep}{0pt}
 \item 3 entraînements par version : deux graines diffèrent de 0,5 (le bruit). Les 3 graines du cycle sur l'ovale battent les 3 de la base.
-\item \textbf{Écart nœud-arête} dans la loss : +1 croisement ; les arêtes sur les nœuds sont enlevées par le décollage.
+\item \textbf{Écart nœud-arête} dans la loss : plus de croisements, essayé deux fois, abandonné.
 \end{itemize}
 \scriptsize\textcolor{gris}{1\,000 graphes de test. Deux premières lignes : avec l'affinage de l'époque ; les autres : modèle seul.}
 \end{column}
@@ -1096,7 +1095,7 @@ Modèle + affinage & 19,9 & 0,9\,px & 80 ms \\
 \begin{itemize}
 \setlength{\itemsep}{2pt}
 \item Le modèle apprend les \textbf{trois quarts du gain} de l'affinage en croisements ; ses 3 graines battent toutes celles d'avant.
-\item Il n'apprend pas à décoller les arêtes des nœuds : elles les frôlent de 2 à 4\,px, une précision que le modèle n'atteint pas. On les décolle donc après le modèle, géométriquement : \textbf{plus d'affinage} au dessin.
+\item Il n'apprend pas à décoller les arêtes des nœuds : elles les frôlent de 2 à 4\,px, une précision que le modèle n'atteint pas. Il en reste environ 3 par graphe ; \textbf{plus d'affinage} au dessin.
 \end{itemize}
 \end{frame}
 
@@ -1120,7 +1119,8 @@ Formes imposées (contour, clusters) & effet faible, ou brouillon selon les grap
 Aire des faces, cycle sur l'ovale plus lourd & dans le bruit \\
 Partir d'un dessin planaire sans croisement & 0 croisement, mais des dessins illisibles \\
 Modèle attentif : défauts en entrée (B) & plus instable et plus lent que la tête auxiliaire, sans gain \\
-Affinage au dessin (croisements, pas d'Adam) & remplacé par la distillation et le décollage \\
+Affinage au dessin (croisements, pas d'Adam) & remplacé par la distillation \\
+Retouches après le modèle (décollage, feuilles) & abandonnées : toutes les méthodes sont comparées sans retouche \\
 Note de lisibilité par un réseau & il faut des notes humaines : avec l'étude utilisateur \\
 \bottomrule
 \end{tabular}
