@@ -767,15 +767,15 @@ Paramètres & 839\,k & -- & 42\,k & 930\,k \\
  & \multicolumn{2}{c}{\textbf{Notre modèle}} & \multicolumn{2}{c}{\textbf{Kamada-Kawai}} & \multicolumn{2}{c}{\textbf{DeepGD}} & \multicolumn{2}{c}{\textbf{CoRe-GD}} \\
  & crois. & sur nœud & crois. & sur nœud & crois. & sur nœud & crois. & sur nœud \\
 \midrule
-North (1\,277 graphes réels) & \textbf{33} & \textbf{1,1} & 44 & 2,5 & 51 & 7,9 & 41 & 3,4 \\
+North (1\,277 graphes réels) & \textbf{33} & 3,5 & 44 & \textbf{2,5} & 50 & 7,8 & 42 & 3,3 \\
 \midrule
-Comme Rome, 250 nœuds & 108 & \textbf{2,3} & 113 & 26 & 149 & 78 & \textbf{104} & 28 \\
-Comme Rome, 500 nœuds & 468 & \textbf{68} & 311 & 114 & 1\,197 & 750 & \textbf{269} & 134 \\
-Comme Rome, 1\,000 nœuds & 2\,453 & 781 & -- & -- & 17\,270 & 7\,911 & \textbf{726} & \textbf{629} \\
+Comme Rome, 250 nœuds & 137 & 35 & 113 & \textbf{26} & 149 & 80 & \textbf{104} & 30 \\
+Comme Rome, 500 nœuds & 652 & 225 & 311 & \textbf{114} & 1\,198 & 755 & \textbf{269} & 127 \\
+Comme Rome, 1\,000 nœuds & 3\,500 & 1\,297 & -- & -- & 17\,268 & 7\,917 & \textbf{735} & \textbf{615} \\
 \midrule
-Triangulations, 250 nœuds & \textbf{387} & \textbf{23} & 715 & 56 & 775 & 86 & 663 & 64 \\
-Triangulations, 500 nœuds & 3\,881 & 717 & 1\,949 & \textbf{232} & 2\,152 & 360 & \textbf{1\,706} & 239 \\
-Triangulations, 1\,000 nœuds & 27\,376 & 6\,618 & -- & -- & 6\,487 & 1\,603 & \textbf{4\,201} & \textbf{870} \\
+Triangulations, 250 nœuds & \textbf{621} & 97 & 715 & \textbf{56} & 775 & 86 & 657 & 64 \\
+Triangulations, 500 nœuds & 6\,838 & 1\,019 & 1\,949 & \textbf{232} & 2\,152 & 360 & \textbf{1\,680} & 237 \\
+Triangulations, 1\,000 nœuds & 57\,063 & 7\,799 & -- & -- & 6\,487 & 1\,603 & \textbf{4\,210} & \textbf{847} \\
 \bottomrule
 \end{tabular}
 
@@ -783,16 +783,16 @@ Triangulations, 1\,000 nœuds & 27\,376 & 6\,618 & -- & -- & 6\,487 & 1\,603 & \
 \begin{columns}[T]
 \begin{column}{0.45\textwidth}
 \footnotesize
-\textcolor{vert}{\textbf{Ça tient}} : sur des graphes réels jamais vus (North), et jusqu'à 250 nœuds, plus de deux fois nos plus grands graphes d'entraînement.
+\textcolor{vert}{\textbf{Ça tient}} sur des graphes réels jamais vus (North) : le moins de croisements, comme sur les triangulations de 250 nœuds.
 \end{column}
 \begin{column}{0.45\textwidth}
 \footnotesize
-\textcolor{orange}{\textbf{Ça casse}} à partir de 500 nœuds : on n'a appris que sur des graphes de 110 nœuds au plus. Prochaine étape : entraîner aussi sur de grands graphes.
+\textcolor{orange}{\textbf{Ça casse}} sur les grands graphes : on n'a appris que sur des graphes de 110 nœuds au plus. Prochaine étape : entraîner aussi sur de grands graphes.
 \end{column}
 \end{columns}
 
 \vspace{0.05cm}
-\parbox{0.9\textwidth}{\centering\tiny\textcolor{gris}{Croisements et arêtes sur un nœud, par graphe. North : 6 écrans, 32 nœuds en moyenne ; graphes générés : 30 par taille, écrans 1280$\times$720, 1920$\times$1080 et 3840$\times$2160. Notre modèle avec ses retouches, les autres mis à l'échelle de l'écran. Kamada-Kawai trop lent au-delà de 500 nœuds.}}
+\parbox{0.9\textwidth}{\centering\tiny\textcolor{gris}{Croisements et arêtes sur un nœud, par graphe. North : 6 écrans, 32 nœuds en moyenne ; graphes générés : 30 par taille, écrans 1280$\times$720, 1920$\times$1080 et 3840$\times$2160. Aucune retouche ; les autres méthodes sont mises à l'échelle de l'écran ; notre modèle : une graine. Kamada-Kawai trop lent au-delà de 500 nœuds.}}
 \end{frame}
 
 %---------------------------------------------------------------------
