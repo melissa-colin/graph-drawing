@@ -1,8 +1,9 @@
-"""Main benchmark: our model against Kamada-Kawai, DeepGD and CoRe-GD on the 1000 Rome test graphs, on 6 screens.
+"""Main benchmark: our model against Kamada-Kawai, DeepGD, CoRe-GD and Fling on the 1000 Rome test graphs, on 6 screens.
 
 Our model draws for each screen; the other methods give coordinates that are fitted into the screen without
 distortion (uniform scale, centred). DeepGD and CoRe-GD use their weights retrained on our data (runs/deepgd_big.pt,
 runs/core_big.pt) when present, else the Rome checkpoints shipped with CoRe-GD.
+Fling (Inal & Probst, arXiv 2608.08876) is not pretrained: it fits a small network on each graph.
 Measures: crossings, overlapping nodes, edges over a node they do not touch, share of the screen used, normalized
 stress and the (GD)^2 measures (src/evaluation.py). Mean over the graphs, then over the screens.
 
@@ -51,6 +52,7 @@ sys.path[:0] = [str(EXT / "CoRe-GD"), str(EXT / "deepgd"), str(HERE.parent / "sr
 
 import deepgd  # noqa: E402
 import neuraldrawer.network.preprocessing as core_prep  # noqa: E402
+from fling import FlingStress, FlingVis  # noqa: E402
 from neuraldrawer.network.model import get_model  # noqa: E402
 
 from data import graph_input, load_dataset, split_dataset  # noqa: E402
@@ -125,10 +127,15 @@ def load_deepgd():
     return deepgd_pos
 
 
+def fling_pos(g, cls):
+    return torch.tensor(cls(n_components=2, seed=0).fit_transform(nxg(g)))
+
+
 def baselines(kk=True):
     """name -> function graph -> raw coordinates (to fit into a screen)."""
     out = {"Kamada-Kawai": kk_pos} if kk else {}
-    return {**out, "DeepGD": load_deepgd(), "CoRe-GD": load_core()}
+    return {**out, "DeepGD": load_deepgd(), "CoRe-GD": load_core(),
+            "Fling (stress)": lambda g: fling_pos(g, FlingStress), "Fling (croisements)": lambda g: fling_pos(g, FlingVis)}
 
 
 def ours(model, g, W, H):

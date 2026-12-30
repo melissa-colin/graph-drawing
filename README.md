@@ -54,7 +54,7 @@ La base Rome va dans `data/rome` (non versionnée), avec les graphes synthétiqu
 | `src/raster.py` | Le rendu des PNG (aire exacte de chaque forme dans chaque pixel) |
 | `src/evaluation.py` | Les mesures de qualité de la littérature, (GD)² |
 | `src/carbon.py` | La mesure de l'énergie et du CO₂ |
-| `benchmark/compare.py` | La comparaison avec Kamada-Kawai, DeepGD et CoRe-GD sur 6 écrans (tableau principal) |
+| `benchmark/compare.py` | La comparaison avec Kamada-Kawai, DeepGD, CoRe-GD et Fling sur 6 écrans (tableau principal) |
 | `benchmark/eval_datasets.py`, `build_datasets.py` | La même comparaison sur North et des graphes plus grands |
 | `benchmark/retrain_*.py`, `gen_synth.py` | DeepGD et CoRe-GD réentraînés sur nos données ; les graphes synthétiques |
 | `benchmark/fig_formats.py`, `energie.py` | La figure des écrans ; l'énergie d'un dessin et de l'entraînement |
