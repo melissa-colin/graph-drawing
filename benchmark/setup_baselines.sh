@@ -17,4 +17,6 @@ if [ ! -d "$EXT/deepgd" ]; then
     sed -i 's/# propagate_type: (x: OptPairTensor, edge_attr: OptTensor)$/# propagate_type: (x: OptPairTensor, edge_attr: OptTensor, edge_weight: OptTensor)/' \
         "$EXT/deepgd/deepgd/nn/modules/weighted_nnconv.py"
 fi
+# Fling: its own dependencies are only needed by its baselines module, and one of them has to be compiled.
+pip install -q --no-deps fling-layout==0.1.0
 echo "baselines ready in $EXT"
