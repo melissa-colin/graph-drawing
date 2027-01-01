@@ -29,7 +29,7 @@ PHASE_1_WEIGHTS = {"edge_lengths": 1, "node_spacing": 1, "space_usage": 1, "mult
 PHASE_2_METRICS = ["node_overlaps", "edge_overlaps", "edge_angles", "edge_crossings", "edge_node_overlaps",
                    "crossing_angles", "near_crossings", "alignment", "octilinear", "symmetry"]
 RULES = {"straight_chains": 5, "hub_space": 5, "hub_symmetry": 5, "oval_cycle": 5}  # our hand drawings, x5
-CROSSINGS = {"edge_crossings": 5, "near_crossings": 5, "edge_node_overlaps": 5}
+CROSSINGS = {"edge_crossings": 5, "near_crossings": 5, "edge_node_overlaps": 5, "edge_lengths": 2}
 AUX_WEIGHT = 0.1  # weight of the auxiliary loss
 DISTILL = 5  # weight of the distance to the refined drawing (step 3)
 UNCROSS_PASSES = 5
